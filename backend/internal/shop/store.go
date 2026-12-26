@@ -16,9 +16,11 @@ type queryer interface {
 	Query(context.Context, string, ...any) (pgx.Rows, error)
 }
 
-func read(ctx context.Context, q queryer) (State, error) {
+// Closing snapshots are private, append-only per day and can be large.
+// Neither catalog nor order requests should load or rewrite them.
+func read(ctx context.Context, q queryer, closingDay string) (State, error) {
 	s := State{}
-	rows, e := q.Query(ctx, "SELECT key,body FROM settings")
+	rows, e := q.Query(ctx, "SELECT key,body FROM settings WHERE key NOT LIKE 'closeHistory:%' OR key=$1", "closeHistory:"+closingDay)
 	if e != nil {
 		return nil, e
 	}
@@ -68,13 +70,14 @@ func read(ctx context.Context, q queryer) (State, error) {
 	syncLots(s)
 	return s, nil
 }
-func (d *Store) Read(ctx context.Context) (State, error) {
+func (d *Store) Read(ctx context.Context) (State, error) { return d.readDay(ctx, "") }
+func (d *Store) readDay(ctx context.Context, day string) (State, error) {
 	tx, e := d.Pool.BeginTx(ctx, pgx.TxOptions{IsoLevel: pgx.RepeatableRead, AccessMode: pgx.ReadOnly})
 	if e != nil {
 		return nil, e
 	}
 	defer tx.Rollback(ctx)
-	s, e := read(ctx, tx)
+	s, e := read(ctx, tx, day)
 	if e != nil {
 		return nil, e
 	}
@@ -84,6 +87,9 @@ func (d *Store) Read(ctx context.Context) (State, error) {
 // A single commerce lock deliberately serializes mutations for this one-shop migration.
 // Reads remain MVCC snapshots; only changed entity rows are written, never a whole-shop blob.
 func (d *Store) Update(ctx context.Context, expire bool, fn func(State, pgx.Tx) (any, error)) (any, error) {
+	return d.updateDay(ctx, "", expire, fn)
+}
+func (d *Store) updateDay(ctx context.Context, day string, expire bool, fn func(State, pgx.Tx) (any, error)) (any, error) {
 	tx, e := d.Pool.Begin(ctx)
 	if e != nil {
 		return nil, e
@@ -92,7 +98,7 @@ func (d *Store) Update(ctx context.Context, expire bool, fn func(State, pgx.Tx) 
 	if _, e = tx.Exec(ctx, "SELECT pg_advisory_xact_lock(771026)"); e != nil {
 		return nil, e
 	}
-	s, e := read(ctx, tx)
+	s, e := read(ctx, tx, day)
 	if e != nil {
 		return nil, e
 	}

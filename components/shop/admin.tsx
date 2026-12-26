@@ -1157,6 +1157,10 @@ export function Admin() {
             key={jump?.id}
             initialDate={jump?.date}
             initialNumber={jump?.id}
+            openLot={(code) => {
+              setTab('mill');
+              setJump({ id: code, tab: 'mill', label: code, group: 'Đối chiếu lô' });
+            }}
             {...props}
             openOrder={(number) => {
               setTab('orders');

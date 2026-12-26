@@ -149,6 +149,29 @@ func (a *App) store(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	user := a.user(r)
+	if path == "closing" {
+		v, e := a.DB.updateDay(r.Context(), str(b["day"]), false, func(s State, _ pgx.Tx) (any, error) { return saveClosing(s, b, user) })
+		if e != nil {
+			errorReply(w, e)
+			return
+		}
+		jsonReply(w, v, 200)
+		return
+	}
+	if path == "closing-preview" {
+		s, e := a.DB.readDay(r.Context(), str(b["day"]))
+		if e != nil {
+			errorReply(w, e)
+			return
+		}
+		report, e := closeReport(s, str(b["day"]), user)
+		if e != nil {
+			errorReply(w, e)
+			return
+		}
+		jsonReply(w, report, 200)
+		return
+	}
 	// Preview must never expire pending orders or save a draft.
 	if path == "shipping-preview" || path == "shipping-impact" {
 		s, err := a.DB.Read(r.Context())

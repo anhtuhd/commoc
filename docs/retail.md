@@ -160,3 +160,24 @@ Mặc định tắt. Chủ cửa hàng hoặc quản lý vào Giao hàng → Thi
 2. Nhân viên xác nhận đơn. Chỉ chuẩn bị đơn chuyển khoản sau khi xác minh đã thu. Nếu tiền đến muộn, kiểm tra đối soát và tồn trước khi xử lý, không tự khôi phục đơn hủy.
 3. Đối chiếu mã đơn, số điện thoại và hàng thực tế. Với tiền mặt, thu đủ tiền trước khi chọn Xác nhận bàn giao và Cập nhật đơn. Đã chuyển khoản thì không thu thêm. Hệ thống lưu người và giờ bàn giao. Báo cáo → Nhận tại quầy tổng hợp theo ngày bàn giao, tách tiền mặt và chuyển khoản khỏi COD.
 4. Khách không đến lấy thì liên hệ, ghi lý do vào ghi chú và xử lý hủy thủ công nếu cần. Trước chuẩn bị, hệ thống trả tồn. Sau chuẩn bị, bắt buộc chọn có thể nhập lại hay không. Hàng hỏng không nhập lại. Chủ cửa hàng xử lý hoàn tiền thực tế rồi ghi chứng từ theo quy trình hiện có.
+
+## V1.12 · Đối chiếu cuối ngày và bàn giao ca
+
+Chủ cửa hàng, quản lý và kế toán vào **Báo cáo → Đối chiếu cuối ngày và bàn giao ca**. Chọn ngày theo giờ Việt Nam rồi bấm Tải lại đối chiếu. Bảng này có bộ lọc ngày riêng. Dữ liệu là ảnh chụp khi mở hoặc tải lại. Để tránh ghi đè, máy chủ tính lại từ chứng từ khi lưu. Nếu có thay đổi, giữ lại ghi chú cần dùng, tải lại và kiểm tra lần nữa.
+
+### Cách đọc
+
+- Ca là tên khung giao, khung nhận tại quầy hoặc tên ca nhập khi kiểm lô. Nên ghi thống nhất. Giao dịch POS không có khung giờ nằm trong Chưa xếp ca. Không suy đoán ca từ giờ bán.
+- Doanh thu là giá trị đơn hoàn tất đã thanh toán theo ngày giao hiện hành, thiếu lịch thì dùng ngày tạo. Tiền mặt, chuyển khoản và COD theo ngày thu, nếu chứng từ cũ thiếu thời điểm thu thì dùng ngày tạo. Thu ròng bằng tổng ba nguồn thu trừ hoàn tiền theo ngày hoàn. Ngày thu và ngày giao có thể khác nhau.
+- COD chưa khớp theo ngày giao đến hết ngày chọn, gồm cả khoản còn treo từ trước. Không cộng khoản này vào tổng thu lần nữa. Một đơn chỉ có một dòng, kể cả khi giao thất bại và có tiền cần kiểm. Mở đơn để xem nguồn, đối soát COD tại chức năng gốc.
+- Kiểm kho lấy lần kiểm cuối của từng lô trong mỗi ngày và ca. Lệch bằng kiểm thực tế trừ số sổ lúc kiểm. Lô thử được ghi riêng. Hao hụt là lượng loại bỏ khi ghi mẻ. Không cộng số lượng khác đơn vị với nhau. Mở lô để xem lịch sử kiểm và phiếu gốc.
+- Các đơn còn mở, giao thất bại, chờ khách lấy, COD chưa khớp và lần kiểm lệch cũ chưa ghi xử lý vẫn hiện. Đây là trạng thái hiện hành. Xem bản chốt để biết tình trạng tại thời điểm đã bàn giao.
+
+### Quy trình cuối ca
+
+1. Chọn ca hoặc cả ngày. Mở từng dòng cần kiểm, chọn Theo dõi, giao người phụ trách và ghi lý do. Khi đánh dấu đã xử lý phải nhập mã chứng từ hoặc bằng chứng dạng văn bản. Thao tác này không sửa tồn, thanh toán hay trạng thái đơn. Khoản COD vẫn hiện khi chưa khớp ở nguồn.
+2. Chọn ca và người theo dõi để tải Excel theo phạm vi. Bỏ bộ lọc người trước khi chốt. Nhập riêng tiền thực thu trước hoàn theo ba phương thức, kể cả khi bằng 0. Chọn người nhận và ghi nội dung bàn giao.
+3. Chọn Chốt và bàn giao. Lịch sử giữ từng phiên bản cùng người ghi, người nhận, thời điểm, số thực thu và chênh lệch. Bản chốt là biên bản, không khóa việc bán hàng. Không cộng chồng bản ngày, bản ca hoặc nhiều phiên bản của cùng ca.
+4. Vào Lịch sử bàn giao để tải Excel gốc. Nếu đơn đổi lịch hoặc hoàn sau chốt, kiểm tra chứng từ hiện tại rồi lập bản bổ sung có lý do nếu cần. Xem Lịch sử xử lý để truy lại từng lần phân công.
+
+Sao lưu PostgreSQL bao gồm các bản chốt. Phục hồi danh mục từ JSON không thay thế lịch sử đối chiếu.

@@ -1,4 +1,5 @@
 'use client';
+import { ClosingPanel } from './closing';
 import { useState } from 'react';
 import {
   canContact,
@@ -231,7 +232,12 @@ function Bars({ values }: { values: [string, number][] }) {
 }
 
 export function Reports(
-  props: Props & { initialDate?: string; initialNumber?: string; openOrder: (number: string) => void },
+  props: Props & {
+    initialDate?: string;
+    initialNumber?: string;
+    openLot: (code: string) => void;
+    openOrder: (number: string) => void;
+  },
 ) {
   const { data } = props;
   const [[from, to], setRange] = useState(() =>
@@ -309,6 +315,7 @@ export function Reports(
   }
   return (
     <div className="retail">
+      <ClosingPanel openLot={props.openLot} openOrder={props.openOrder} />
       <section className="panel stack">
         <div className="retail-actions">
           {[

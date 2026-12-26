@@ -19,3 +19,10 @@ Dữ liệu mô phỏng riêng cho một điểm tại 12 QA Hà Nội, một ca
 - Thêm ngoại lệ 4 đơn và 11 hộp, đóng toàn cửa hàng hôm sau. So lịch web, POS, báo giá và mô phỏng. Xóa ngoại lệ khi số đơn vượt mức chuẩn phải bị chặn. Đóng ca không xóa đơn cũ.
 - Thử đơn nhận tại quầy không phí, bảo toàn suất giao. Kiểm tồn gói cuối, lô hết hạn, tiền đến muộn, hai lần bàn giao, hủy trước và sau chuẩn bị, hàng hỏng. Đối chiếu tiền mặt và chuyển khoản riêng.
 - Trước khi mở thật, xác nhận địa chỉ công khai, người trực, giờ trực, hạn mức và nhu cầu thực tế. Thử một ca tại cửa hàng, so mã đơn và điện thoại với người nhận, kiểm tiền và tồn cuối ca. Giữ tắt nếu chưa đạt. Xem hướng dẫn chi tiết trong [quy trình bán hàng](retail.md).
+
+## V1.12 · Kiểm tra cuối ngày
+
+- Kiểm hai mặt hàng qua ba ca. Đếm lại cùng ca, kiểm cả số dư và chênh lệch. So từng mã trong Excel với lần kiểm cuối, giữ riêng hàng thử và hao hụt.
+- Kiểm khoản COD lệch, đơn giao thất bại, khách chưa nhận và đơn hoàn sau chốt. Xác minh theo ngày Việt Nam trước và sau 00 giờ. Chứng từ đổi ngày phải xuất hiện ở ca mới, bản chốt cũ phải giữ nguyên.
+- Mở hai phiên cùng dữ liệu, chỉ một lần ghi được chấp nhận. Thử giao người ngoài quyền, thiếu bằng chứng và quyền kho, bếp, bán hàng. So đơn, tồn và thanh toán trước và sau.
+- Xuất theo ca và người phụ trách. Mở lại tệp, kiểm mã, thời điểm, số thực thu, tổng và chuỗi giống công thức. Kho và kế toán ký xác nhận tại cửa hàng sau khi thử dữ liệu thực tế.

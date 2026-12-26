@@ -243,7 +243,50 @@ assert.equal(done.ops.cost, 43210);
 assert.equal(done.ops.ready, true);
 await staff('cod-check', { id: o.id, amount: done.total }, 400);
 await accountant('cod-check', { id: o.id, amount: done.total + 1 }, 400);
-await accountant('cod-check', { id: o.id, amount: done.total });
+{
+  const before = await owner('admin');
+  const day = before.careToday;
+  for (const call of [staff, production, warehouse, marketing]) {
+    await call('closing-preview', { day }, 400);
+    await call('closing', { day, action: 'close' }, 400);
+  }
+  await owner('closing-preview', { day: '2099-02-30' }, 400);
+  const draft = await manager('closing-preview', { day });
+  const row = draft.rows.find((r) => r.code === o.number);
+  assert.equal(row.pending, done.total);
+  assert.equal(draft.rows.filter((r) => r.code === o.number).length, 1);
+  const ownerId = draft.owners.find((x) => x.name === 'qa-accountant').id;
+  const issue = { day, key: row.key, owner: ownerId, reason: '=QA+1', revision: draft.revision, action: 'follow' };
+  await manager('closing', { ...issue, done: true }, 400);
+  await manager('closing', { ...issue, owner: 'bad' }, 400);
+  const save = await manager('closing', issue);
+  await accountant('closing', issue, 400);
+  const result = await accountant('closing', { ...issue, revision: save.revision, done: true, evidence: '+QA<1>' });
+  assert.equal(result.rows.find((r) => r.key === row.key).pending, done.total);
+  assert.equal(result.events.length, 2);
+  const closing = {
+    day,
+    shift: row.shift,
+    revision: result.revision,
+    action: 'close',
+    owner: ownerId,
+    reason: 'QA',
+    cash: 0,
+    bank: 0,
+    cod: done.total - 1,
+  };
+  const saved = await owner('closing', closing);
+  await manager('closing', closing, 400);
+  assert.equal(saved.history[0].rows.find((r) => r.key === row.key).pending, done.total);
+  const after = await owner('admin');
+  for (const key of ['orders', 'products', 'mill', 'shipping']) assert.deepEqual(after[key], before[key]);
+  await accountant('cod-check', { id: o.id, amount: done.total });
+  await owner('closing', { ...closing, revision: saved.revision }, 400);
+  const latest = await accountant('closing-preview', { day });
+  assert.equal(latest.rows.find((r) => r.code === o.number).pending, undefined);
+  assert.deepEqual(latest.history, saved.history);
+  console.log('PASS closing permissions, evidence, stale versions, COD history and source immutability');
+}
 const checked = (await owner('admin')).orders.find((x) => x.id === o.id);
 assert.equal(checked.ops.codCheck.amount, done.total);
 assert.equal(checked.paymentStatus, done.paymentStatus);
