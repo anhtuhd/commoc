@@ -3,7 +3,16 @@ import { useState } from 'react';
 import type { ShopState } from '../../lib/shop/types';
 import { api, errorMessage } from './context';
 
-type Row = { date: string; slot: string; start: string; status: string; used: number; remaining: number };
+type Row = {
+  date: string;
+  slot: string;
+  start: string;
+  status: string;
+  boxesLeft?: number;
+  boxesUsed: number;
+  used: number;
+  remaining: number;
+};
 export function ShippingPreview({ form }: { form: ShopState['shipping'] }) {
   const [rows, setRows] = useState<Row[]>([]),
     [busy, setBusy] = useState(false),
@@ -42,6 +51,8 @@ export function ShippingPreview({ form }: { form: ShopState['shipping'] }) {
                 <th>Ca</th>
                 <th>Đã nhận</th>
                 <th>Còn nhận</th>
+                <th>Hộp đã nhận</th>
+                <th>Hộp còn nhận</th>
                 <th>Trạng thái</th>
               </tr>
             </thead>
@@ -54,6 +65,8 @@ export function ShippingPreview({ form }: { form: ShopState['shipping'] }) {
                   </td>
                   <td>{r.used}</td>
                   <td>{r.status === 'Còn chỗ' ? r.remaining : 0}</td>
+                  <td>{r.boxesUsed}</td>
+                  <td>{r.status === 'Còn chỗ' ? (r.boxesLeft ?? 'Không giới hạn') : 0}</td>
                   <td>{r.status}</td>
                 </tr>
               ))}

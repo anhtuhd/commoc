@@ -32,3 +32,58 @@ test('shortage excludes expired stock and assigns trial packages once across shi
     );
   }
 });
+import { lotSummary, expiryBand, type Lot } from '../lib/shop/mill.ts';
+import { dayVN } from '../lib/shop/retail.ts';
+test('expiry at midnight in Vietnam', () => {
+  assert.equal(expiryBand('2027-01-01', dayVN('2026-12-31T16:59:59Z')), 'Hết hạn ngày mai');
+  assert.equal(expiryBand('2027-01-01', dayVN('2026-12-31T17:00:00Z')), 'Hết hạn hôm nay');
+  assert.equal(expiryBand('2026-12-31', dayVN('2026-12-31T17:00:00Z')), 'Quá hạn');
+});
+test('inventory movement across counts 10 to 5 to 9 to 12 and manual difference', () => {
+  const l: Lot = { code: 'A', remaining: 10, qty: 10, revision: 'a', expiry: '2099-01-01', baseline: 10, moves: [] };
+  for (const [kind, delta, n] of [
+    ['issued', -5, 5],
+    ['received', 4, 9],
+    ['returned', 3, 12],
+  ] as const) {
+    l.moves!.push({ kind, delta, at: '' });
+    l.remaining = n;
+    assert.equal(lotSummary(l).closing, n);
+  }
+  l.counts = [{ amount: 11, balance: 12, index: 3, by: 'QA', at: '' }];
+  l.moves!.push({ kind: 'adjust', delta: -1, at: '' });
+  assert.equal(lotSummary(l).difference, 1);
+  assert.equal(l.remaining, 12);
+});
+test('two products and three separate closeouts retain their original movement totals', () => {
+  for (const code of ['rice', 'cake']) {
+    const l: Lot = {
+      code,
+      expiry: '2099-01-01',
+      revision: 'r',
+      remaining: 20,
+      qty: 20,
+      baseline: 20,
+      counts: [],
+      moves: [],
+    };
+    for (const shift of ['Sáng', 'Trưa', 'Tối']) {
+      l.moves!.push({ kind: 'issued', at: '', delta: -2 });
+      l.remaining -= 2;
+      l.counts!.push({
+        amount: l.remaining - 1,
+        balance: l.remaining,
+        shift,
+        index: l.moves!.length,
+        by: 'qa',
+        at: '',
+      });
+    }
+    assert.deepEqual(
+      [0, 1, 2].map((i) => lotSummary(l, i).closing),
+      [18, 16, 14],
+    );
+    assert.equal(lotSummary(l).opening, 14);
+    assert.equal(lotSummary(l).issued, 0);
+  }
+});

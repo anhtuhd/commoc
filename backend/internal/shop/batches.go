@@ -39,7 +39,7 @@ func consume(m Object, field, key string, n float64, date string) ([]Object, flo
 		if take <= 0 {
 			continue
 		}
-		l["remaining"] = num(l["remaining"]) - take
+		moveLot(l, "issued", -take)
 		l["issued"] = num(l["issued"]) + take
 		n -= take
 		cost += num(l["cost"]) * take / num(l["qty"])
@@ -212,13 +212,16 @@ func millAction(s State, b Object, user string) (any, error) {
 		row["lot"] = l["code"]
 		row["old"] = l["remaining"]
 		row["qty"] = qty
-		l["remaining"] = qty
+		moveLot(l, "adjust", qty-num(l["remaining"]))
 		l["adjustment"] = k
 	default:
 		return nil, invalid
 	}
+	if row["remaining"] != nil {
+		row["moves"] = []Object{{"kind": "received", "delta": qty, "at": nowISO()}}
+	}
 	row["hash"] = hash
-	prepend(m, "log", clean(row, "inputs", "used", "cost", "remaining"), 0)
+	prepend(m, "log", clean(row, "moves", "inputs", "used", "cost", "remaining"), 0)
 	s["mill"] = m
 	syncLots(s)
 	audit(s, actor(s, user), kind+" "+k)

@@ -92,6 +92,7 @@ export function POS({
   sourceGift,
 }: Props & { settings?: () => void; sourceGift?: Gift; old?: Sale; gift?: RequestGift; done: () => void }) {
   const prior = sourceGift?.cart;
+  const [boxes, setBoxes] = useState(sourceGift?.boxes || gift?.quantity || 1);
   const [slot, setSlot] = useState('');
   const original = old || sourceGift?.price;
   const copy = original ? reorder(original, data.products) : undefined;
@@ -275,7 +276,11 @@ export function POS({
               type="number"
               min="1"
               max="10000"
-              defaultValue={sourceGift?.boxes || gift.quantity || 1}
+              defaultValue={boxes}
+              onChange={(e) => {
+                setBoxes(Number(e.target.value));
+                setSlot('');
+              }}
               required
             />
           </label>
@@ -390,9 +395,34 @@ export function POS({
                 <select name="delivery" required={!gift} value={slot} onChange={(e) => setSlot(e.target.value)}>
                   <option value="">{gift ? 'Chưa chọn · Chỉ lưu sơ bộ' : 'Chọn khung giờ'}</option>
                   {options.map((d) => (
-                    <option key={d.date + d.slot}>{d.date + ' ' + d.slot}</option>
+                    <option
+                      key={d.date + d.slot}
+                      value={d.date + ' ' + d.slot}
+                      disabled={!!gift && d.boxesLeft != null && d.boxesLeft < boxes}
+                    >
+                      {d.date + ' ' + d.slot} · Còn {d.remaining} đơn{' '}
+                      {gift && ' · ' + (d.boxesLeft == null ? 'Không giới hạn hộp' : d.boxesLeft + ' hộp')}
+                    </option>
                   ))}
                 </select>
+                {gift && options.some((d) => d.boxesLeft != null && d.boxesLeft < boxes) && (
+                  <small>
+                    {(() => {
+                      const d = [...options]
+                        .sort(
+                          (a, b) =>
+                            a.date.localeCompare(b.date) ||
+                            (data.shipping.slots?.find((s) => s.label === a.slot)?.start || '').localeCompare(
+                              data.shipping.slots?.find((s) => s.label === b.slot)?.start || '',
+                            ),
+                        )
+                        .find((d) => d.boxesLeft == null || d.boxesLeft >= boxes);
+                      return d
+                        ? 'Ca đủ chỗ gần nhất · ' + d.date + ' ' + d.slot
+                        : 'Không có ca đủ số hộp. Có thể lưu sơ bộ.';
+                    })()}
+                  </small>
+                )}
                 {deliveryError && (
                   <button type="button" onClick={loadDelivery}>
                     {deliveryError} · Thử lại

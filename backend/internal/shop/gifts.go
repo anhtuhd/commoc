@@ -24,6 +24,9 @@ func checkGiftPricing(s State, g Object, requireSlot bool) error {
 		available := false
 		for _, v := range deliveryOptions(s, timeNow()) {
 			if v["date"] == d["date"] && v["slot"] == d["slot"] {
+				if v["boxesLeft"] != nil && num(v["boxesLeft"]) < num(g["boxes"]) {
+					return fail("Ca không đủ sức đóng gói. Chọn ca khác và lập lại báo giá.")
+				}
 				available = true
 				break
 			}

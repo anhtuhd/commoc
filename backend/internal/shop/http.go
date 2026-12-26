@@ -165,7 +165,8 @@ func (a *App) store(w http.ResponseWriter, r *http.Request) {
 		jsonReply(w, scheduleRows(s, cfg, timeNow(), true), 200)
 		return
 	}
-	v, e := a.DB.Update(r.Context(), true, func(s State, tx pgx.Tx) (any, error) {
+	expire := path != "pack" && path != "lot-count" && path != "cod-check"
+	v, e := a.DB.Update(r.Context(), expire, func(s State, tx pgx.Tx) (any, error) {
 		switch path {
 		case "notification-retry":
 			if e := requireRole(s, user, "owner"); e != nil {

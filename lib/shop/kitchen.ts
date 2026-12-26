@@ -8,6 +8,7 @@ type KitchenItem = Pick<Item, 'id' | 'name' | 'unit' | 'quantity' | 'note'> & {
 // The kitchen API has already filtered unpaid transfers and omits all payment fields.
 export type KitchenOrder = Pick<Order, 'id' | 'number' | 'status' | 'delivery'> &
   Partial<Pick<Order, 'payment' | 'paymentStatus' | 'ops'>> & {
+    packing?: { boxes: number; pack: string };
     ready?: boolean;
     items: KitchenItem[];
   };
@@ -15,7 +16,10 @@ type Stage = 'waiting' | 'working' | 'ready';
 type Ref = { id: string; number: string; quantity: number; stage: Stage };
 type Line = { key: string; name: string; unit: string; note: string; choices: string[] };
 type Dish = Line & Record<Stage, number> & { remaining: number; refs: Ref[] };
-type Ticket = Pick<KitchenOrder, 'id' | 'number' | 'status'> & { stage: Stage; items: (Line & { quantity: number })[] };
+type Ticket = Pick<KitchenOrder, 'id' | 'number' | 'status' | 'packing'> & {
+  stage: Stage;
+  items: (Line & { quantity: number })[];
+};
 export type KitchenShift = { key: string; date: string; slot: string; dishes: Dish[]; orders: Ticket[] };
 
 function lineOf(item: KitchenItem): Line {
@@ -46,7 +50,15 @@ export function kitchenShifts(rows: KitchenOrder[], slots: { label: string; star
     if (!byShift.has(key)) byShift.set(key, { shift: { key, date, slot, dishes: [], orders: [] }, lines: new Map() });
     const { shift, lines } = byShift.get(key)!;
     const stage: Stage = o.ready || o.ops?.ready ? 'ready' : o.status === 'confirmed' ? 'waiting' : 'working';
-    const ticket: Ticket = { id: o.id, number: o.number, status: o.status, stage, items: [] };
+    const gift = o.packing || o.ops?.gift;
+    const ticket: Ticket = {
+      ...(gift ? { packing: { boxes: gift.boxes, pack: gift.pack } } : {}),
+      id: o.id,
+      number: o.number,
+      status: o.status,
+      stage,
+      items: [],
+    };
     shift.orders.push(ticket);
     const refs = new Map<string, Ref>();
     for (const item of o.items) {

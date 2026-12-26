@@ -1,6 +1,9 @@
 import type { Sale } from './retail';
 import { kitchenShifts } from './kitchen.ts';
 export type Lot = {
+  baseline?: number;
+  moves?: { kind: 'received' | 'issued' | 'returned' | 'adjust'; delta: number; at: string }[];
+  counts?: { shift?: string; amount: number; balance: number; index: number; by: string; at: string }[];
   code: string;
   material?: string;
   product?: string;
@@ -76,4 +79,25 @@ export function demand(m: Mill, orders: Sale[], product: string, slots?: { label
       };
     })
     .filter((s) => s.need);
+}
+
+export function expiryBand(expiry: string, today: string) {
+  const delta = Date.parse(expiry) - Date.parse(today);
+  return delta < 0
+    ? 'Quá hạn'
+    : delta === 0
+      ? 'Hết hạn hôm nay'
+      : delta === 86400000
+        ? 'Hết hạn ngày mai'
+        : 'Còn hạn dài hơn';
+}
+export function lotSummary(l: Lot, index = l.counts?.length || 0) {
+  const last = index ? l.counts?.[index - 1] : undefined;
+  const end = l.counts?.[index];
+  const opening = last?.balance ?? l.baseline ?? (l.moves?.length ? 0 : l.remaining);
+  const moves = (l.moves || []).slice(last?.index || 0, end?.index);
+  const sums = { received: 0, issued: 0, returned: 0, adjust: 0 };
+  for (const m of moves) sums[m.kind] += m.delta;
+  const closing = opening + sums.received + sums.issued + sums.returned + sums.adjust;
+  return { opening, ...sums, issued: Math.abs(sums.issued), closing, difference: (end?.balance ?? l.remaining) - closing };
 }

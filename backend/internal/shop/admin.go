@@ -23,6 +23,9 @@ func adminProducts(s State) []Object {
 }
 
 func (a *App) adminAction(s State, path string, b Object, user string) (any, error) {
+	if path == "pack" || path == "cod-check" || path == "lot-count" {
+		return reconcile(s, path, b, user)
+	}
 	if path == "gift" {
 		return giftAction(s, b, user)
 	}

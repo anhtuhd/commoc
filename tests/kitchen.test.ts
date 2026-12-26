@@ -94,3 +94,18 @@ test('configured start times outrank the alphabetical order of shift names', () 
     ['Sáng', 'Chiều'],
   );
 });
+test('three shifts keep box quantities and exclude cards from kitchen tickets', () => {
+  const rows = ['Sáng', 'Trưa', 'Tối'].map((slot, i) =>
+    order(String(i), 1, {
+      delivery: { date: morning.date, slot },
+      ops: { gift: { boxes: i + 1, pack: 'Hộp', card: 'PRIVATE', version: 1 } },
+    }),
+  );
+  const shifts = kitchenShifts(rows);
+  assert.equal(shifts.length, 3);
+  assert.equal(
+    shifts.reduce((a, s) => a + s.orders[0].packing!.boxes, 0),
+    6,
+  );
+  assert.ok(!JSON.stringify(shifts).includes('PRIVATE'));
+});

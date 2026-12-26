@@ -140,3 +140,28 @@ test('withdrawn consent removes the contact without changing recognized sales', 
   assert.equal(canContact(undefined, '0900000000'), false);
   assert.equal(customers(orders)[0].spent, 120000);
 });
+import { codReport, codSheet } from '../lib/shop/retail.ts';
+test('COD by delivery day and slot, refunds and failed deliveries are not collectible', () => {
+  const orders = ['new', 'completed', 'delivery_failed', 'cancelled', 'completed'].map((status, i) =>
+    sale(at, {
+      number: 'A' + i,
+      payment: 'cod',
+      delivery: { date: '2026-12-18', slot: 'Sáng' },
+      status,
+      paymentStatus: i === 3 ? 'refunded' : status === 'completed' ? 'paid' : 'unpaid',
+      ops: i === 4 ? { codCheck: { amount: 120000, at, by: 'qa' } } : {},
+    } as Partial<Sale>),
+  );
+  const r = codReport(orders, '2026-12-18', '2026-12-18', 'Sáng');
+  assert.deepEqual(r.totals, [120000, 240000, 120000, 120000, 120000]);
+  assert.deepEqual(
+    codSheet(r)
+      .slice(1, -1)
+      .map((row) => row[2]),
+    orders.map((o) => o.number),
+  );
+  assert.deepEqual(codSheet(r).at(-1)?.slice(3, 8), r.totals);
+  orders[0].delivery!.date = '2026-12-19';
+  assert.equal(codReport(orders, '2026-12-18', '2026-12-18').totals[0], 0);
+  assert.equal(codReport(orders, '2026-12-19', '2026-12-19').rows.length, 1);
+});

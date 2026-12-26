@@ -12,7 +12,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowRight, ShoppingBag, Check, Package, ShieldCheck, Trash2 } from 'lucide-react';
 import { useShop, money, api, errorMessage, track } from './context';
 type Quote = Pick<Order, 'items' | 'subtotal' | 'shipping' | 'discount' | 'total'> & { quoteRevision: string };
-type Delivery = NonNullable<Order['delivery']>;
+type Delivery = NonNullable<Order['delivery']>&{remaining:number;boxesLeft?:number};
 
 export function useDelivery(enabled: boolean) {
   const [attempt, retry] = useState(0);

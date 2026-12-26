@@ -2,6 +2,8 @@
 import { useState } from 'react';
 import {
   canContact,
+  codReport,
+  codSheet,
   retention,
   customers,
   type Sale,
@@ -194,6 +196,21 @@ function Bars({ values }: { values: [string, number][] }) {
 export function Reports(props: Props & { openOrder: (number: string) => void }) {
   const { data } = props;
   const [[from, to], setRange] = useState(() => rangeVN('month'));
+  const [shift, setShift] = useState('');
+  const cod = codReport(data.orders, from, to, shift);
+  const shifts = [...new Set(codReport(data.orders, from, to).rows.map((r) => r.shift))];
+  async function downloadCOD() {
+    const { workbook } = await import('../../lib/shop/workbook');
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(
+      new Blob([new Uint8Array(workbook(codSheet(cod)))], {
+        type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+      }),
+    );
+    a.download = 'cod-' + from + '-' + to + '.xlsx';
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 30000);
+  }
   const valid = from && to && from <= to;
   const r = report(data.orders, data.products, from, to);
   async function download() {
@@ -279,6 +296,62 @@ export function Reports(props: Props & { openOrder: (number: string) => void }) 
         <p role="alert">Chọn lại khoảng ngày.</p>
       ) : (
         <>
+          <details className="panel">
+            <summary>Đối soát COD · {cod.rows.length} đơn</summary>
+            <div className="stack">
+              <p>
+                Theo ngày giao dự kiến, dùng ngày tạo cho đơn chưa xếp ca. Đã thu gồm cả khoản chưa đối soát. Giao thất
+                bại là trạng thái hiện tại, có thể trùng với tiền đã thu. Không cộng các cột với nhau.
+              </p>
+              <label>
+                Ca đối soát
+                <select value={shift} onChange={(e) => setShift(e.target.value)}>
+                  <option value="">Tất cả ca</option>
+                  {[...new Set([...shifts, ...(shift ? [shift] : [])])].map((k) => (
+                    <option key={k}>{k}</option>
+                  ))}
+                </select>
+              </label>
+              <div className="retail-stats">
+                {['Phải thu', 'Đã thu', 'Hoàn tiền', 'Giao thất bại', 'Chưa đối soát'].map((title, i) => (
+                  <div key={title}>
+                    {title}
+                    <strong>{money(cod.totals[i])}</strong>
+                  </div>
+                ))}
+              </div>
+              <button className="button outline small" onClick={downloadCOD}>
+                Tải bảng COD
+              </button>
+              {cod.rows.map(({ o, date, shift, pending }) => (
+                <div key={o.id}>
+                  <button className="text-link" onClick={() => props.openOrder(o.number)}>
+                    {o.number}
+                  </button>{' '}
+                  · {date} · {shift} · {statusLabels[o.status]} · {statusLabels[o.paymentStatus]} · {money(o.total)}
+                  {o.ops?.codCheck && <p>Đã khớp · {o.ops.codCheck.by}</p>}
+                  {pending > 0 && o.status === 'completed' && (
+                    <form
+                      onSubmit={(e) => {
+                        e.preventDefault();
+                        const amount = Number(new FormData(e.currentTarget).get('amount'));
+                        if (confirm('Xác nhận đã đối chiếu ' + o.number + ' với ' + money(amount) + '?'))
+                          props.run('cod-check', { id: o.id, amount });
+                      }}
+                    >
+                      <label>
+                        Tiền thực nhận
+                        <input type="number" name="amount" required min={0} />
+                      </label>
+                      <button disabled={props.busy} className="button small">
+                        Xác nhận khớp COD
+                      </button>
+                    </form>
+                  )}
+                </div>
+              ))}
+            </div>
+          </details>
           <div className="retail-stats">
             {[
               ['Doanh thu', money(r.revenue)],

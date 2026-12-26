@@ -192,13 +192,20 @@ func scheduleRows(s State, c Object, now time.Time, preview bool) []Object {
 				continue
 			}
 			used := 0
+			boxes := 0.
 			for _, o := range list(s["orders"]) {
 				v := obj(o["delivery"])
 				if str(o["status"]) != "cancelled" && v["date"] == date && v["slot"] == slot["label"] {
 					used++
+					boxes += num(obj(obj(o["ops"])["gift"])["boxes"])
 				}
 			}
+			row := Object{"date": date, "slot": slot["label"], "remaining": max(0, num(slot["capacity"])-float64(used))}
+			if cap := num(slot["boxLimit"]); cap > 0 {
+				row["boxesLeft"] = max(0, cap-boxes)
+			}
 			if preview {
+				row["boxesUsed"] = boxes
 				left := max(0, num(slot["capacity"])-float64(used))
 				status := "Còn chỗ"
 				switch {
@@ -209,9 +216,12 @@ func scheduleRows(s State, c Object, now time.Time, preview bool) []Object {
 				case left == 0:
 					status = "Đã đầy"
 				}
-				result = append(result, Object{"date": date, "slot": slot["label"], "start": slot["start"], "remaining": left, "used": used, "status": status})
+				row["start"] = slot["start"]
+				row["used"] = used
+				row["status"] = status
+				result = append(result, row)
 			} else if float64(used) < num(slot["capacity"]) {
-				result = append(result, Object{"date": date, "slot": slot["label"], "remaining": num(slot["capacity"]) - float64(used)})
+				result = append(result, row)
 			}
 		}
 	}
@@ -494,7 +504,7 @@ func changeOrder(s State, b Object) error {
 			for _, ref := range list(ops["lots"]) {
 				l := find(obj(s["mill"]), "lots", "code", str(ref["code"]))
 				if l != nil && str(l["expiry"]) >= millDay() {
-					l["remaining"] = num(l["remaining"]) + num(ref["qty"])
+					moveLot(l, "returned", num(ref["qty"]))
 					l["issued"] = num(l["issued"]) - num(ref["qty"])
 				}
 			}
@@ -520,6 +530,9 @@ func changeOrder(s State, b Object) error {
 	}
 	o["ops"] = ops
 	o["status"] = status
+	if previousPayment != payment {
+		delete(ops, "codCheck")
+	}
 	o["paymentStatus"] = payment
 	o["note"] = truncate(str(b["note"]), 1000)
 	return nil

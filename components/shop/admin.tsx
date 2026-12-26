@@ -1,4 +1,5 @@
 'use client';
+import { Packing } from './packing';
 import { MillPanel } from './mill';
 import type { Sale } from '../../lib/shop/retail';
 import { giftStatus, printGift } from './gift-print';
@@ -1292,6 +1293,7 @@ export function Admin() {
         )}
         {tab === 'orders' && (
           <>
+            {vps && role !== 'accountant' && <Packing {...props} />}
             <div className="admin-toolbar">
               <input
                 aria-label="Lọc đơn"

@@ -66,8 +66,11 @@ const preview = {
   slots: [{ label: 'QA', start: '10:00', capacity: 1 }],
 };
 for (const call of [staff, warehouse, production, accountant, marketing]) await call('shipping-preview', preview, 400);
+preview.slots[0].boxLimit = 20;
+await owner('shipping-preview', { ...preview, slots: [{ ...preview.slots[0], boxLimit: 0 }] }, 400);
 const days = await manager('shipping-preview', preview);
 assert.equal(days.length, 7);
+assert.equal(days[0].boxesLeft, 20);
 assert.equal(days[3].status, 'Chưa mở');
 await owner('shipping-preview', { ...preview, slots: [] }, 400);
 const afterPreview = await owner('admin');
@@ -124,6 +127,9 @@ const beforeReady = await product();
 
 await production('prepare', patch);
 await production('prepare', { ...patch, status: 'preparing' });
+await production('pack', { id: o.id }, 400);
+await Promise.all([staff('pack', { id: o.id }), staff('pack', { id: o.id })]);
+assert.equal((await owner('admin')).orders.find((x) => x.id === o.id).ops.packed.by, 'qa-staff');
 const ready = await production('admin');
 assert.equal(ready.orders.find((x) => x.id === o.id).ready, true);
 assert.equal((await product()).stock, beforeReady.stock);
@@ -141,6 +147,13 @@ const done = (await owner('admin')).orders.find((x) => x.id === o.id);
 assert.equal(done.ops.actualFee, 35000);
 assert.equal(done.ops.cost, 43210);
 assert.equal(done.ops.ready, true);
+await staff('cod-check', { id: o.id, amount: done.total }, 400);
+await accountant('cod-check', { id: o.id, amount: done.total + 1 }, 400);
+await accountant('cod-check', { id: o.id, amount: done.total });
+const checked = (await owner('admin')).orders.find((x) => x.id === o.id);
+assert.equal(checked.ops.codCheck.amount, done.total);
+assert.equal(checked.paymentStatus, done.paymentStatus);
+console.log('PASS box limit, packing replay and COD reconciliation');
 const member = (await owner('admin')).team.find((x) => x.role === 'staff');
 await owner('team', { ...member, active: false });
 await staff('admin', undefined, 403);

@@ -86,6 +86,11 @@ function Shift({ shift, busy, run }: { shift: KitchenShift } & Pick<Props, 'busy
           <article id={'kitchen-' + o.id} key={o.id} tabIndex={-1}>
             <div>
               <b>{o.number}</b> · {stages[o.stage]}
+              {o.packing && (
+                <p>
+                  {o.packing.boxes} hộp · {o.packing.pack}
+                </p>
+              )}
               {o.items.map((line, n) => (
                 <div className="kitchen-ticket-line" key={n}>
                   <b>{line.quantity} × </b>

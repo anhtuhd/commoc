@@ -135,6 +135,9 @@ func adminView(s State, r string) Object {
 			if refs := list(obj(o["ops"])["lots"]); len(refs) > 0 {
 				row["ops"] = Object{"lots": refs}
 			}
+			if g := obj(obj(o["ops"])["gift"]); len(g) > 0 {
+				row["packing"] = kitchenFields(g, "boxes", "pack")
+			}
 			if d := obj(o["delivery"]); len(d) > 0 {
 				row["delivery"] = kitchenFields(d, "date", "slot")
 			}
@@ -154,6 +157,7 @@ func adminView(s State, r string) Object {
 				delete(row, "refundReason")
 			}
 			if !sales {
+				row["ops"] = clean(obj(row["ops"]), "gift")
 				row["customer"] = clean(obj(o["customer"]), "address", "note")
 				delete(row, "note")
 			}

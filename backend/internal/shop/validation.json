@@ -1380,6 +1380,7 @@
                         }
                       ]
                     },
+                    "boxLimit": {"type":"number","optional":true,"checks":[{"kind":"int"},{"kind":"min","value":1,"inclusive":true},{"kind":"max","value":10000,"inclusive":true}]},
                     "capacity": {
                       "type": "number",
                       "checks": [
@@ -2845,6 +2846,7 @@
                 }
               ]
             },
+            "boxLimit": {"type":"number","optional":true,"checks":[{"kind":"int"},{"kind":"min","value":1,"inclusive":true},{"kind":"max","value":10000,"inclusive":true}]},
             "capacity": {
               "type": "number",
               "checks": [

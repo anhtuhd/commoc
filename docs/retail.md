@@ -1,4 +1,4 @@
-# Cốm Mộc Vị · Vận hành đến V1.6A trên Oracle
+# Cốm Mộc Vị · Vận hành đến V1.7 trên Oracle
 
 ## Trước khi nhận đơn
 
@@ -99,3 +99,19 @@ Chủ cửa hàng và quản lý vào Giao hàng, thêm hoặc chỉnh ca, chọ
 Trong Tư vấn & hỗ trợ, lập báo giá như V1.4. Để trống ca nếu chưa chốt ngày, nhập người nhận và địa chỉ dự kiến, kiểm tra tổng rồi lưu ước tính sơ bộ. Giá dựa trên món đang bán và tồn hiện tại. Không duyệt hay tạo đơn từ ước tính. Khi đã có ca, chọn Sao chép phiên bản, kiểm lại người nhận, tùy chọn, phí, ưu đãi, hạn và giá mới. Chọn ca rồi lưu nháp để duyệt. Lưu phiên bản mới sẽ thay quyền chuyển đơn của phiên bản cũ. Không thể sửa báo giá đã tạo đơn.
 
 Chọn In / Lưu PDF trên từng phiên bản để mở bản dành cho khách. Cho phép cửa sổ in nếu trình duyệt chặn. Chọn khổ A4, đích Lưu dưới dạng PDF, kiểm tra phiên bản, nhãn sơ bộ hoặc hết hạn và tổng tiền. Bản in gồm người nhận, địa chỉ, điện thoại và thiệp. Chỉ chia sẻ với đúng người nhận. Ghi chú nội bộ và giá vốn không đưa vào bản in.
+
+## V1.6B · Đóng gói theo ca
+
+Trong Giao hàng, nhập giới hạn hộp quà cho từng ca nếu cần, từ 1 đến 10.000. Để trống để giữ hành vi cũ. Xem thử lịch trước khi lưu. Đơn thường chiếm một chỗ giao, đơn quà chiếm thêm số hộp đã khai báo. Báo giá chưa chuyển thành đơn không giữ chỗ. Một đơn đã hủy không chiếm sức nhận. Đơn chưa xếp ca xuất hiện riêng khi bàn giao. Không đổi tên ca đang có đơn trước khi đối chiếu.
+
+Trong báo giá, nhập số hộp trước khi chọn ca. Nếu thiếu chỗ, chọn ca khác theo gợi ý hoặc lưu sơ bộ. Máy chủ kiểm lại khi duyệt và chuyển đơn. Nếu ca vừa đầy, lập phiên bản mới. Số hộp không nhân lại số lượng món.
+
+Trong Đơn hàng → Đóng gói và bàn giao, chủ cửa hàng, quản lý hoặc bán hàng chọn ca và in phiếu nội bộ. Kiểm thiệp, quy cách, số món trước khi xác nhận. Xác nhận áp dụng cho đơn đã xác nhận hoặc đang chuẩn bị, chuyển khoản phải đã thanh toán. Thao tác này không chuyển trạng thái giao hàng, thanh toán hoặc trừ kho. Bếp thấy số hộp và quy cách, không thấy thiệp. Không nhập thông tin liên hệ trong quy cách hoặc ghi chú bếp.
+
+## V1.7 · Kiểm kho và COD
+
+- Tại Nguyên liệu & mẻ → Sổ lô, lọc nguyên liệu, lô thử, đầu kỳ hoặc chính thức và ngày hết hạn theo giờ Việt Nam. Tải lại nếu qua nửa đêm. Lô hết hạn hôm nay còn dùng trong ngày. Tách hàng quá hạn khỏi hàng được bán.
+- Mở lô để xem đầu kỳ, nhập, xuất, hoàn đủ điều kiện, điều chỉnh và cuối kỳ. Mỗi kỳ nằm giữa hai lần ghi kiểm của lô đó. Lô cũ dùng số dư trước biến động đầu tiên kể từ V1.7, không dựng lại các ca trước đó. Hàng giữ cho đơn đã trừ khỏi số còn. Kiểm phần chưa giữ riêng từng lô, nhập tên ca và số lượng. Chủ, quản lý và kho được ghi kiểm. Lệch bằng số kiểm trừ số sổ. Lịch sử giữ nguyên chênh lệch, không tự điều chỉnh. Muốn sửa tồn cần phiếu điều chỉnh có lý do.
+- Tại Báo cáo → Đối soát COD, chọn khoảng ngày và ca, tải bảng COD riêng. Lọc theo ngày giao dự kiến hiện tại, dùng ngày tạo theo giờ Việt Nam nếu không xếp ca. Báo cáo doanh thu cũ vẫn theo ngày tạo. Phải thu loại trừ đơn hủy, thất bại và đã hoàn tiền. Đã thu bao gồm phần chưa đối soát. Cột giao thất bại theo trạng thái hiện tại có thể trùng khoản đã thu. Không cộng chéo các cột.
+- Chủ, quản lý hoặc kế toán đối chiếu từng đơn hoàn tất đã thu COD với chứng từ. Chỉ đánh dấu khớp khi tiền thực nhận bằng tổng đơn. Chênh lệch vẫn nằm trong danh sách chưa đối soát. Thao tác không cập nhật thanh toán. Đổi trạng thái thanh toán sẽ bỏ dấu khớp cũ. Chưa hỗ trợ thu một phần.
+- Nếu cần quay lui sau khi bật giới hạn hộp, dừng chuyển báo giá thành đơn trước. Phiên bản cũ không kiểm hạn mức hộp hoặc ghi lịch sử biến động mới. Sao lưu và đối chiếu các giao dịch phát sinh trước khi tiếp tục sử dụng sổ.

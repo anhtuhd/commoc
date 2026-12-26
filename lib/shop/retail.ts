@@ -214,3 +214,60 @@ export function reorder(o: Pick<Sale, 'items'>, products: Product[]) {
   });
   return { items, warnings };
 }
+
+export function codReport(orders: Sale[], from: string, to: string, slot = '') {
+  const rows = orders
+    .filter((o) => o.payment === 'cod')
+    .map((o) => {
+      const date = o.delivery?.date || dayVN(o.createdAt);
+      const shift = o.delivery?.slot || 'Chưa xếp ca';
+      const refunded = o.paymentStatus === 'refunded';
+      const paid = o.paymentStatus === 'paid';
+      const failed = o.status === 'delivery_failed';
+      const due = !paid && !refunded && !failed && o.status !== 'cancelled';
+      const pending = paid && (!o.ops?.codCheck || o.ops.codCheck.amount !== o.total);
+      return {
+        o,
+        date,
+        shift,
+        due: due ? o.total : 0,
+        collected: paid ? o.total : 0,
+        refund: refunded ? o.total : 0,
+        failed: failed ? o.total : 0,
+        pending: pending ? o.total : 0,
+      };
+    })
+    .filter((r) => r.date >= from && r.date <= to && (!slot || slot === r.shift));
+  const total = (field: 'due' | 'collected' | 'refund' | 'failed' | 'pending') =>
+    rows.reduce((a, r) => a + r[field], 0);
+  return { rows, totals: [total('due'), total('collected'), total('refund'), total('failed'), total('pending')] };
+}
+export function codSheet(report: ReturnType<typeof codReport>) {
+  return [
+    [
+      'Ngày',
+      'Ca',
+      'Mã đơn',
+      'Phải thu',
+      'Đã thu',
+      'Hoàn tiền',
+      'Giao thất bại',
+      'Chưa đối soát',
+      'Người kiểm',
+      'Lúc kiểm',
+    ],
+    ...report.rows.map((r) => [
+      r.date,
+      r.shift,
+      r.o.number,
+      r.due,
+      r.collected,
+      r.refund,
+      r.failed,
+      r.pending,
+      r.o.ops?.codCheck?.by || '',
+      r.o.ops?.codCheck?.at || '',
+    ]),
+    ['Tổng', '', '', ...report.totals, '', ''],
+  ];
+}

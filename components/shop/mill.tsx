@@ -1,6 +1,6 @@
 'use client';
 import { useState } from 'react';
-import { demand, shortage, type Mill } from '../../lib/shop/mill';
+import { expiryBand, lotSummary, demand, shortage, type Mill } from '../../lib/shop/mill';
 import type { RetailData } from '../../lib/shop/retail';
 import type { ShopState } from '../../lib/shop/types';
 import { money } from './context';
@@ -25,6 +25,8 @@ export function MillPanel({
   busy: boolean;
   run: (path: string, b: unknown) => void;
 }) {
+  const [band, setBand] = useState(''),
+    [scope, setScope] = useState('');
   const m = data.mill;
   const manage = ['owner', 'manager'].includes(role);
   const actions = Object.keys(labels).filter(
@@ -279,34 +281,126 @@ export function MillPanel({
       )}
       <section className="panel stack">
         <h2>Sổ lô và truy xuất</h2>
-        {[...m.lots].reverse().map((l) => (
-          <details key={l.code}>
-            <summary>
-              <b>
-                {l.code} · {name(l.product || l.material)}
-              </b>{' '}
-              · {l.remaining}/{l.qty} {unit(l.material || l.product)} ·{' '}
-              {l.expiry < m.today ? 'Đã hết hạn' : 'HSD ' + l.expiry}{' '}
-              {l.product && (l.live ? (m.active[l.product] ? '· Chính thức' : '· Đầu kỳ') : '· Thử')}
-            </summary>
-            <p>
-              Công thức {l.recipe || '—'} · Loại bỏ {l.waste || 0} · Nguyên liệu{' '}
-              {l.used?.map((x) => x.code + ' × ' + x.qty).join(', ') || '—'}
-            </p>
-            {l.cost != null && (
-              <p>
-                Tổng vốn {money(l.cost)} · {l.qty ? money(l.cost / l.qty) + ' mỗi đơn vị' : 'Hao hụt toàn bộ'}
-              </p>
-            )}
-            {data.orders
-              .filter((o) => o.ops?.lots?.some((x) => x.code === l.code))
-              .map((o) => (
-                <p key={o.id}>
-                  {o.number} · {o.status}
-                </p>
+        <p>Mốc {m.today} · Giờ Việt Nam. Tải lại sau nửa đêm để cập nhật hạn.</p>
+        <div className="form-grid">
+          <label>
+            Hạn lô
+            <select value={band} onChange={(e) => setBand(e.target.value)}>
+              <option value="">Tất cả hạn</option>
+              {['Quá hạn', 'Hết hạn hôm nay', 'Hết hạn ngày mai', 'Còn hạn dài hơn'].map((k) => (
+                <option key={k}>{k}</option>
               ))}
-          </details>
-        ))}
+            </select>
+          </label>
+          <label>
+            Nhóm lô
+            <select value={scope} onChange={(e) => setScope(e.target.value)}>
+              <option value="">Tất cả nhóm</option>
+              {['Nguyên liệu', 'Thử', 'Đầu kỳ', 'Chính thức'].map((k) => (
+                <option key={k}>{k}</option>
+              ))}
+            </select>
+          </label>
+        </div>
+        <small>
+          Đối chiếu lượng còn trên sổ sau giữ hàng, gồm cả hàng quá hạn phải tách riêng. Khi kiểm thực tế, loại phần đã
+          dành cho đơn. Lô cũ dùng số dư đầu tiên ghi nhận từ khi nâng cấp.
+        </small>
+        {[...m.lots]
+          .reverse()
+          .filter(
+            (l) =>
+              (!band || expiryBand(l.expiry, m.today) === band) &&
+              (!scope ||
+                scope ===
+                  (l.material ? 'Nguyên liệu' : !l.live ? 'Thử' : m.active[l.product!] ? 'Chính thức' : 'Đầu kỳ')),
+          )
+          .map((l) => (
+            <details key={l.code}>
+              <summary>
+                <b>
+                  {l.code} · {name(l.product || l.material)}
+                </b>{' '}
+                · {l.remaining}/{l.qty} {unit(l.material || l.product)} ·{' '}
+                {l.expiry < m.today ? 'Đã hết hạn' : 'HSD ' + l.expiry}{' '}
+                {l.product && (l.live ? (m.active[l.product] ? '· Chính thức' : '· Đầu kỳ') : '· Thử')}·{' '}
+                {expiryBand(l.expiry, m.today)}{' '}
+                {l.counts?.some((c) => c.amount !== c.balance) && ' · Có chênh lệch đã ghi'}
+              </summary>
+              {(() => {
+                const r = lotSummary(l);
+                return (
+                  <div className="stack">
+                    <b>Từ lần kiểm gần nhất</b>
+                    <p>
+                      Đầu {r.opening} · Nhập {r.received} · Xuất {r.issued} · Hoàn {r.returned} · Điều chỉnh {r.adjust}{' '}
+                      · Cuối {r.closing} · Lệch sổ {r.difference}
+                    </p>
+                    {['owner', 'manager', 'warehouse'].includes(role) && (
+                      <form
+                        key={l.revision}
+                        onSubmit={(e) => {
+                          e.preventDefault();
+                          const amount = Number(new FormData(e.currentTarget).get('count'));
+                          if (confirm('Ghi kiểm ' + l.code + ' · Lệch ' + (amount - l.remaining) + ' · Không sửa tồn?'))
+                            run('lot-count', {
+                              code: l.code,
+                              revision: l.revision,
+                              shift: new FormData(e.currentTarget).get('shift'),
+                              amount,
+                            });
+                        }}
+                      >
+                        <label>
+                          Tên ca (nếu có)
+                          <input name="shift" maxLength={80} placeholder="Ví dụ ca sáng" />
+                        </label>
+                        <label>
+                          Số kiểm thực tế
+                          <input name="count" type="number" min="0" required />
+                        </label>
+                        <button disabled={busy} className="button small">
+                          Ghi kiểm cuối ca
+                        </button>
+                      </form>
+                    )}
+                    {[...(l.counts || [])].reverse().map((c, i) => (
+                      <p key={i}>
+                        {new Date(c.at).toLocaleString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh' })} · {c.by} ·{' '}
+                        {c.shift || 'Không ghi ca'} · Sổ {c.balance} · Kiểm {c.amount} · Lệch {c.amount - c.balance}
+                        {(() => {
+                          const saved = lotSummary(l, l.counts!.length - i - 1);
+                          return (
+                            <small>
+                              {' '}
+                              · Đầu {saved.opening} · Nhập {saved.received} · Xuất {saved.issued} · Hoàn{' '}
+                              {saved.returned} · Điều chỉnh {saved.adjust} · Cuối {saved.closing}
+                            </small>
+                          );
+                        })()}
+                      </p>
+                    ))}
+                  </div>
+                );
+              })()}
+              <p>
+                Công thức {l.recipe || '—'} · Loại bỏ {l.waste || 0} · Nguyên liệu{' '}
+                {l.used?.map((x) => x.code + ' × ' + x.qty).join(', ') || '—'}
+              </p>
+              {l.cost != null && (
+                <p>
+                  Tổng vốn {money(l.cost)} · {l.qty ? money(l.cost / l.qty) + ' mỗi đơn vị' : 'Hao hụt toàn bộ'}
+                </p>
+              )}
+              {data.orders
+                .filter((o) => o.ops?.lots?.some((x) => x.code === l.code))
+                .map((o) => (
+                  <p key={o.id}>
+                    {o.number} · {o.status}
+                  </p>
+                ))}
+            </details>
+          ))}
       </section>
       <section className="panel">
         <h2>Lịch sử ghi sổ</h2>
