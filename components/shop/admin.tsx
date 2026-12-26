@@ -1011,7 +1011,15 @@ export function Admin() {
         {['overview', 'orders'].includes(tab) && <OrderAlerts orders={data.orders} />}
         {tab === 'pos' && <POS data={data} reload={async () => setData(await api<AdminData>('admin'))} />}
         {tab === 'customers' && <Customers {...props} />}
-        {tab === 'reports' && <Reports {...props} />}
+        {tab === 'reports' && (
+          <Reports
+            {...props}
+            openOrder={(number) => {
+              setTab('orders');
+              setSearch(number);
+            }}
+          />
+        )}
         {tab === 'inventory' && <Inventory {...props} />}
         {tab === 'production' && <Production {...props} />}
         {tab === 'payments' && <PaymentSettings />}

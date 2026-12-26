@@ -64,3 +64,41 @@ test('Excel preserves leading zero and treats untrusted text as strings', () => 
   assert.match(sheet, /inlineStr.*=2\+2.*0987654321.*&lt;Hà &amp; Tú&gt;.*<v>120000<\/v>/);
   assert.doesNotMatch(sheet, /<f>/);
 });
+
+test('cost gaps respect zero fees, paid status, dates and missing historical costs', () => {
+  const samples = [
+    sale(at, { number: 'A', ops: { cost: 10000, actualFee: 0 } }),
+    sale(at, { number: 'B', ops: { cost: 0 } }),
+    sale(at, { number: 'C', ops: { actualFee: 1000 } }),
+    sale(at, { number: 'D' }),
+  ];
+  const r = report(samples, [], '2026-12-02', '2026-12-02');
+  assert.deepEqual(
+    r.gaps.map(({ order, missing }) => [order.number, missing]),
+    [
+      ['B', ['Phí giao thực tế']],
+      ['C', ['Giá vốn']],
+    ],
+  );
+  assert.equal(r.unknown, 2);
+  assert.equal(r.revenue, 480000);
+  assert.equal(r.gross, null);
+  assert.equal(r.profit, null);
+  const old = report(
+    [
+      sale(at, { ops: undefined }),
+      sale(at, { ops: undefined, paymentStatus: 'refunded' }),
+      sale('2026-12-02T17:00:00Z', { ops: undefined }),
+    ],
+    [],
+    '2026-12-02',
+    '2026-12-02',
+  );
+  assert.deepEqual(
+    old.gaps.map((g) => g.missing),
+    [['Giá vốn', 'Phí giao thực tế']],
+  );
+  const paid = report([samples[0], samples[3]], [], '2026-12-02', '2026-12-02');
+  assert.equal(paid.gaps.length, 0);
+  assert.equal(paid.profit, 170000);
+});

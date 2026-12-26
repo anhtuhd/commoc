@@ -63,10 +63,23 @@ func (a *App) updateMember(s State, b Object) error {
 	return nil
 }
 
+func kitchenFields(row Object, fields ...string) Object {
+	result := Object{}
+	for _, k := range fields {
+		if value, exists := row[k]; exists {
+			result[k] = value
+		}
+	}
+	return result
+}
 func adminView(s State, r string) Object {
 	v := Object{"brand": clean(obj(s["brand"]), "draft"), "shipping": s["shipping"]}
 	for _, k := range []string{"products", "collections", "campaigns", "articles", "coupons", "orders", "inquiries", "reviews", "audit", "admins", "events", "team"} {
 		v[k] = []Object{}
+	}
+	if r == "production" {
+		v["brand"] = kitchenFields(obj(s["brand"]), "name", "logo")
+		v["shipping"] = Object{}
 	}
 	owner := r == "owner"
 	management := owner || r == "manager"
@@ -105,14 +118,15 @@ func adminView(s State, r string) Object {
 			if !contains([]string{"confirmed", "preparing"}, str(o["status"])) || (o["payment"] == "bank" && o["paymentStatus"] != "paid") {
 				continue
 			}
-			row := Object{"ready": obj(o["ops"])["ready"]}
-			for _, k := range []string{"number", "id", "status", "createdAt", "delivery"} {
-				row[k] = o[k]
+			row := kitchenFields(o, "id", "number", "status", "createdAt")
+			row["ready"] = yes(obj(o["ops"])["ready"])
+			if d := obj(o["delivery"]); len(d) > 0 {
+				row["delivery"] = kitchenFields(d, "date", "slot")
 			}
 			for _, i := range list(o["items"]) {
-				item := clean(i, "price", "options")
+				item := kitchenFields(i, "id", "name", "unit", "quantity", "note")
 				for _, op := range list(i["options"]) {
-					item["options"] = append(list(item["options"]), clean(op, "priceDelta"))
+					item["options"] = append(list(item["options"]), kitchenFields(op, "groupId", "groupName", "id", "name"))
 				}
 				row["items"] = append(list(row["items"]), item)
 			}

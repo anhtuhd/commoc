@@ -252,6 +252,21 @@ func appendEvent(s State, name, source string) {
 		s["events"] = a[len(a)-2000:]
 	}
 }
+
+// Report configuration separately from salesMode. Inspecting a channel must never open the shop.
+func (a *App) readiness(s State) Object {
+	brand, config := obj(s["brand"]), obj(s["payments"])
+	bank := str(brand["bankName"]) != "" && str(brand["bankAccount"]) != "" && str(brand["bankHolder"]) != ""
+	qr := bank && match("^[0-9]{6}$", str(brand["bankBin"])) && match("^[0-9]{4,30}$", str(brand["bankAccount"]))
+	matched := qr && config["accountNumber"] == brand["bankAccount"] && config["bankBin"] == brand["bankBin"] && strings.TrimSpace(str(config["gateway"])) != ""
+	return Object{
+		"cod": yes(obj(s["shipping"])["enabled"]), "bank": bank, "qr": qr,
+		"webhook": len(a.SePaySecret) >= 32, "live": a.Mode == "live", "auto": a.AutoMatch,
+		"sepay": matched && yes(config["enabled"]), "matched": matched,
+		"zalo": obj(s["zaloStatus"])["state"], "notifications": yes(obj(s["notifications"])["enabled"]),
+	}
+}
+
 func (a *App) storeGet(w http.ResponseWriter, r *http.Request, path string) {
 	if path == "delivery-options" {
 		v, e := a.DB.Update(r.Context(), true, func(s State, _ pgx.Tx) (any, error) { return deliveryOptions(s, timeNow()), nil })
@@ -297,9 +312,7 @@ func (a *App) storeGet(w http.ResponseWriter, r *http.Request, path string) {
 	case "admin":
 		v := adminView(s, role(s, user))
 		if role(s, user) == "owner" {
-			config, brand := obj(s["payments"]), obj(s["brand"])
-			configured := yes(config["enabled"]) && str(brand["bankAccount"]) != "" && config["accountNumber"] == brand["bankAccount"] && config["bankBin"] == brand["bankBin"]
-			v["readiness"] = Object{"webhook": len(a.SePaySecret) >= 32, "live": a.Mode == "live", "auto": a.AutoMatch, "sepay": configured, "zalo": obj(s["zaloStatus"])["state"], "notifications": yes(obj(s["notifications"])["enabled"])}
+			v["readiness"] = a.readiness(s)
 		}
 		jsonReply(w, v, 200)
 	case "notifications":

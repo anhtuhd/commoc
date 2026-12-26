@@ -23,6 +23,27 @@ async function login(username, password) {
   };
 }
 const owner = await login(process.env.ADMIN_USER, readFileSync('work/go/qa-password', 'utf8'));
+const baseConfig = await owner('admin');
+const { brand } = baseConfig;
+assert.equal(baseConfig.readiness.cod, true);
+assert.equal(baseConfig.readiness.bank, true);
+assert.equal(baseConfig.readiness.qr, true);
+assert.equal(baseConfig.readiness.webhook, true);
+await owner('sales-mode', { mode: 'paused' });
+await owner('brand', { ...brand, bankName: '', bankHolder: '', bankAccount: '', bankBin: '' });
+await owner('brand-publish', {});
+const codOnly = await owner('admin');
+assert.equal(codOnly.readiness.bank, false);
+assert.equal(codOnly.readiness.cod, true);
+assert.equal(codOnly.readiness.sepay, false);
+assert.equal(codOnly.readiness.notifications, false);
+assert.equal(codOnly.salesMode, 'paused');
+await owner('brand-restore', {});
+const restored = await owner('admin');
+assert.equal(restored.readiness.bank, true);
+assert.equal(restored.salesMode, 'paused');
+await owner('sales-mode', { mode: 'trial' });
+console.log('PASS COD and bank configuration remain separate from the storefront switch');
 const accounts = {};
 const password = randomUUID();
 for (const role of ['staff', 'accountant', 'manager', 'production', 'marketing', 'warehouse']) {
@@ -77,8 +98,20 @@ await staff('order', patch);
 const kitchen = await production('admin');
 assert.ok(!JSON.stringify(kitchen).includes(order.customer.phone));
 assert.ok(kitchen.orders.some((i) => i.id === o.id));
+assert.doesNotMatch(
+  JSON.stringify(kitchen),
+  /"(price|priceDelta|phone|email|fee|cost|payment|paymentStatus|actualFee|bankAccount|customer|address|readiness|total|subtotal|discount|shippingText)":/,
+);
+await staff('prepare', patch, 400);
+await production('stock', { ...(await product()), amount: 10 }, 400);
+const beforeReady = await product();
+
 await production('prepare', patch);
 await production('prepare', { ...patch, status: 'preparing' });
+const ready = await production('admin');
+assert.equal(ready.orders.find((x) => x.id === o.id).ready, true);
+assert.equal((await product()).stock, beforeReady.stock);
+assert.equal((await owner('admin')).orders.find((x) => x.id === o.id).paymentStatus, 'unpaid');
 await staff('order', { ...patch, status: 'shipping', tracking: 'QA123' });
 await staff('order', { ...patch, status: 'delivery_failed', failureReason: 'QA reason' });
 const track = await owner('track-order', { number: o.number, phone: order.customer.phone });

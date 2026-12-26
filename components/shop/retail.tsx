@@ -167,7 +167,7 @@ function Bars({ values }: { values: [string, number][] }) {
   );
 }
 
-export function Reports(props: Props) {
+export function Reports(props: Props & { openOrder: (number: string) => void }) {
   const { data } = props;
   const [[from, to], setRange] = useState(() => rangeVN('month'));
   const valid = from && to && from <= to;
@@ -271,10 +271,38 @@ export function Reports(props: Props) {
             ))}
           </div>
           {r.unknown > 0 && (
-            <p className="notice">
-              {r.unknown} đơn thiếu giá vốn hoặc phí giao thực tế. Ô trống trong Excel thể hiện dữ liệu chưa đủ để tính
-              lãi.
-            </p>
+            <section className="panel cost-gaps">
+              <h2>{r.unknown} đơn thiếu dữ liệu chi phí</h2>
+              <p>
+                Chỉ tính đơn hoàn tất đã thu tiền trong kỳ. Phí 0 đồng là dữ liệu hợp lệ. Ô trống trong Excel là khoản
+                chưa có số liệu.
+              </p>
+              <div className="gap-list">
+                {r.gaps.map(({ order, missing }) => (
+                  <div className="gap-entry" key={order.id}>
+                    <span>
+                      <b>{order.number}</b>
+                      <small>
+                        {dayVN(order.createdAt)} · {source(order)}
+                      </small>
+                    </span>
+                    <span>Thiếu {missing.join(' và ').toLowerCase()}</span>
+                    <button
+                      type="button"
+                      className="text-link"
+                      aria-label={'Tìm đơn ' + order.number}
+                      onClick={() => props.openOrder(order.number)}
+                    >
+                      Xem đơn →
+                    </button>
+                  </div>
+                ))}
+              </div>
+              <small>
+                Điền phí giao thực tế trong Đơn hàng. Giá vốn được chốt lúc tạo đơn. Cập nhật giá vốn bên dưới chỉ áp
+                dụng cho đơn mới.
+              </small>
+            </section>
           )}
           <div className="retail-grid">
             <section className="panel">
@@ -418,24 +446,79 @@ export function Opening({
 } & Omit<Props, 'data'>) {
   const r = data.readiness,
     b = data.brand;
+  const live = !!(r?.live && r.auto && r.sepay && r.webhook);
+  const canShip = r?.cod ?? data.shipping.enabled;
+  const mode =
+    data.salesMode === 'paused'
+      ? 'Tạm dừng nhận đơn web'
+      : data.salesMode === 'open'
+        ? 'Mở bán chính thức'
+        : 'Thử nghiệm';
   const checks = [
-    ['brand', 'Thương hiệu và liên hệ', !!(b.name && b.phone && b.email && !b.demo)],
-    ['shipping', 'Giao hàng trực tuyến', data.shipping.enabled],
-    ['brand', 'Thông tin chuyển khoản', !!(b.bankName && b.bankHolder && b.bankAccount && b.bankBin)],
-    ['payments', 'Khóa webhook SePay', r?.webhook],
-    ['payments', 'SePay thực và tự đối soát', r?.live && r?.auto && r?.sepay && r?.webhook],
-    ['team', 'Zalo đã kết nối và bật thông báo', r?.zalo === 'connected' && r?.notifications],
+    [
+      'Bán hàng',
+      [
+        [
+          'brand',
+          'Thương hiệu và liên hệ',
+          !!(b.name && b.phone && b.email && !b.demo),
+          'Bổ sung liên hệ và hoàn tất thương hiệu',
+        ],
+        ['shipping', 'Giao hàng và COD', canShip, 'Bật giao hàng để nhận COD trên website'],
+      ],
+    ],
+    [
+      'Chuyển khoản',
+      [
+        ['brand', 'Tài khoản nhận tiền', r?.bank, 'Nhập ngân hàng, chủ tài khoản và số tài khoản'],
+        ['brand', 'VietQR', r?.qr, 'Kiểm tra tài khoản và BIN 6 số'],
+        ['payments', 'Khóa webhook SePay', r?.webhook, 'Chưa cấu hình khóa trên máy chủ'],
+        ['payments', 'Tài khoản SePay', r?.matched, 'Kiểm tra gateway, số tài khoản và BIN'],
+        [
+          'payments',
+          'Tự đối soát SePay',
+          live,
+          !r?.live ? 'Chưa ở chế độ thật' : !r.auto ? 'Máy chủ đang tắt tự đối soát' : 'Chưa bật hoặc cấu hình chưa đủ',
+        ],
+      ],
+    ],
+    [
+      'Thông báo Zalo',
+      [
+        ['team', 'Kết nối Zalo', r?.zalo === 'connected', 'Cần kết nối bằng QR'],
+        ['team', 'Gửi thông báo', r?.notifications, 'Kiểm tra số nhận và bật gửi'],
+      ],
+    ],
   ] as const;
   return (
-    <section className="panel retail">
+    <section className="panel retail opening">
       <h2>Sẵn sàng mở bán</h2>
-      {checks.map(([tab, title, ok]) => (
-        <p key={title}>
-          <button className="text-link" onClick={() => go(tab)}>
-            {ok ? '✓' : '○'} {title} →
-          </button>
-        </p>
-      ))}
+      <p>
+        <b>{mode}</b> ·{' '}
+        {data.salesMode === 'paused' || !canShip
+          ? 'Website chưa nhận đơn mới.'
+          : r?.bank
+            ? 'Website nhận COD và chuyển khoản.'
+            : 'Website nhận COD. Chuyển khoản chưa được cấu hình.'}
+      </p>
+      <div className="opening-groups">
+        {checks.map(([group, rows]) => (
+          <section key={group}>
+            <h3>{group}</h3>
+            {rows.map(([tab, title, ok, hint]) => (
+              <button type="button" key={title} onClick={() => go(tab)} className="opening-step">
+                <span aria-hidden="true">{ok ? '✓' : '○'}</span>
+                <span>
+                  {title}
+                  <small>{ok ? 'Đã cấu hình' : hint}</small>
+                </span>
+                <span aria-hidden="true">→</span>
+              </button>
+            ))}
+          </section>
+        ))}
+      </div>
+      <p>COD hoạt động độc lập với SePay và Zalo. Trạng thái cấu hình không xác nhận giao dịch hay tin nhắn đã đến.</p>
       <p>
         Thử nghiệm vẫn nhận đơn. Tạm dừng chỉ chặn đơn mới từ website. Bán tại quầy và tra cứu đơn cũ vẫn hoạt động.
       </p>

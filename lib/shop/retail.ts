@@ -8,7 +8,18 @@ export type RetailData = {
   team?: Member[];
   costs?: Record<string, number>;
   crm?: Record<string, Profile>;
-  readiness?: { webhook: boolean; live: boolean; auto: boolean; sepay: boolean; zalo?: string; notifications: boolean };
+  readiness?: {
+    cod: boolean;
+    bank: boolean;
+    qr: boolean;
+    matched: boolean;
+    webhook: boolean;
+    live: boolean;
+    auto: boolean;
+    sepay: boolean;
+    zalo?: string;
+    notifications: boolean;
+  };
   salesMode?: string;
 };
 export const roles: Record<string, string> = {
@@ -104,8 +115,8 @@ export function report(orders: Sale[], catalog: Pick<Product, 'id' | 'name' | 'a
     revenue = 0,
     gross = 0,
     missingCost = 0,
-    profit = 0,
-    unknown = 0;
+    profit = 0;
+  const gaps: { order: Sale; missing: string[] }[] = [];
   for (const phone of buyers) if (prior.has(phone)) returning++;
   const products = new Map(catalog.filter((p) => p.active).map((p) => [p.id, { name: p.name, quantity: 0, value: 0 }]));
   const days = new Map<string, number>(),
@@ -116,10 +127,14 @@ export function report(orders: Sale[], catalog: Pick<Product, 'id' | 'name' | 'a
     days.set(day, (days.get(day) || 0) + o.total);
     sources.set(channel, (sources.get(channel) || 0) + o.total);
     revenue += o.total;
-    if (o.ops?.cost == null) missingCost++;
-    else gross += o.total - o.shipping - o.ops.cost;
+    const missing: string[] = [];
+    if (o.ops?.cost == null) {
+      missingCost++;
+      missing.push('Giá vốn');
+    } else gross += o.total - o.shipping - o.ops.cost;
+    if (o.ops?.actualFee == null) missing.push('Phí giao thực tế');
     const net = margin(o);
-    if (net == null) unknown++;
+    if (net == null) gaps.push({ order: o, missing });
     else profit += net;
     for (const i of o.items) {
       const p = products.get(i.id) || { name: i.name, quantity: 0, value: 0 };
@@ -133,8 +148,9 @@ export function report(orders: Sale[], catalog: Pick<Product, 'id' | 'name' | 'a
     count: paid.length,
     revenue,
     gross: missingCost ? null : gross,
-    profit: unknown ? null : profit,
-    unknown,
+    profit: gaps.length ? null : profit,
+    gaps,
+    unknown: gaps.length,
     first: buyers.size - returning,
     returning,
     cancelled: inRange.filter((o) => o.status === 'cancelled').length,
