@@ -1,8 +1,11 @@
 import type { Order, Product } from './types';
 export type Sale = Omit<Order, 'key' | 'fingerprint'> & { ready?: boolean };
-export type Profile = { note: string; consent: boolean; updatedAt: string };
+export type Profile = { revision?: string; note: string; consent: boolean; updatedAt: string };
 export type Member = { name: string; login: string; role: string; active: boolean; id: string };
 export type RetailData = {
+  care?: import('./followup').Care[];
+  careOwners?: { id: string; name: string }[];
+  careToday?: string;
   mill?: import('./mill').Mill;
   products: (Product & { productRevision?: string })[];
   orders: Sale[];

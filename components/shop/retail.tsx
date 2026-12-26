@@ -18,14 +18,22 @@ import {
   type Member,
 } from '../../lib/shop/retail';
 import type { Brand, ShopState } from '../../lib/shop/types';
+import { Agenda, CareForms } from './care';
 import { money } from './context';
 import { statusLabels } from './checkout';
 import './retail.css';
 
 type Props = { data: RetailData; run: (path: string, payload: unknown) => void; busy: boolean };
-export function Customers({ data, run, busy, again }: Props & { again: (o: Sale) => void }) {
+export function Customers({
+  data,
+  run,
+  busy,
+  again,
+  checkTask,
+}: Props & { checkTask: (phone: string, task: string, open: () => void) => void; again: (o: Sale) => void }) {
   const [query, setQuery] = useState(''),
     [segment, setSegment] = useState('');
+  const [focus, setFocus] = useState('');
   const [care, setCare] = useState(false);
   const metric = retention(data.orders);
   const rows = customers(data.orders).filter(
@@ -71,10 +79,28 @@ export function Customers({ data, run, busy, again }: Props & { again: (o: Sale)
           thanh toán.
         </small>
       </section>
+      <Agenda
+        data={data}
+        select={(phone, task) =>
+          checkTask(phone, task, () => {
+            setQuery(phone);
+            setSegment('');
+            setFocus(phone);
+          })
+        }
+      />
       {rows.map((c) => {
         const profile = data.crm?.[c.phone];
         return (
-          <details className="panel" key={c.phone}>
+          <details
+            className="panel"
+            key={c.phone}
+            open={focus === c.phone}
+            onToggle={(e) => {
+              if (e.currentTarget.open) setFocus(c.phone);
+              else if (focus === c.phone) setFocus('');
+            }}
+          >
             <summary>
               <strong>
                 {c.name} · {c.phone}
@@ -89,11 +115,16 @@ export function Customers({ data, run, busy, again }: Props & { again: (o: Sale)
             ))}
             <form
               className="stack"
-              key={profile?.updatedAt}
+              key={profile?.revision || profile?.updatedAt}
               onSubmit={(e) => {
                 e.preventDefault();
                 const f = new FormData(e.currentTarget);
-                run('crm', { phone: c.phone, note: f.get('note'), consent: f.has('consent') });
+                run('crm', {
+                  revision: profile?.revision,
+                  phone: c.phone,
+                  note: f.get('note'),
+                  consent: f.has('consent'),
+                });
               }}
             >
               <label>
@@ -108,6 +139,7 @@ export function Customers({ data, run, busy, again }: Props & { again: (o: Sale)
                 Lưu hồ sơ
               </button>
             </form>
+            <CareForms data={data} phone={c.phone} busy={busy} run={run} />
             <h3>Lịch sử đơn hàng</h3>
             {c.orders.map((o) => (
               <p key={o.id}>

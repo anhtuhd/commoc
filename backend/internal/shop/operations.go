@@ -108,6 +108,12 @@ func adminView(s State, r string) Object {
 	if sales {
 		v["inquiries"] = list(s["inquiries"])
 		v["crm"] = obj(s["crm"])
+		v["care"] = []Object{}
+		for _, t := range list(s["care"]) {
+			if t["result"] != "withdrawn" && yes(obj(obj(s["crm"])[str(t["phone"])])["consent"]) {
+				appendRow(v, "care", t)
+			}
+		}
 	}
 	if finance {
 		v["costs"] = obj(s["costs"])
@@ -187,7 +193,13 @@ func operationalChange(s State, path string, b Object) (string, error) {
 			for _, o := range list(s["orders"]) {
 				if obj(o["customer"])["phone"] == phone {
 					crm := obj(s["crm"])
-					crm[phone] = Object{"note": note, "consent": consent, "updatedAt": nowISO()}
+					if consent && str(obj(crm[phone])["revision"]) != str(b["revision"]) {
+						return "", fail("Hồ sơ đã đổi. Tải lại và kiểm tra đồng ý của khách.")
+					}
+					if !consent {
+						withdrawCare(s, phone)
+					}
+					crm[phone] = Object{"revision": id(), "note": note, "consent": consent, "updatedAt": nowISO()}
 					s["crm"] = crm
 					return "•••" + phone[6:], nil
 				}

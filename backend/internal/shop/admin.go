@@ -23,6 +23,12 @@ func adminProducts(s State) []Object {
 }
 
 func (a *App) adminAction(s State, path string, b Object, user string) (any, error) {
+	if path == "care" {
+		return careChange(s, b, user)
+	}
+	if path == "quote-reason" {
+		return quoteReason(s, b, user)
+	}
 	if path == "pack" || path == "cod-check" || path == "lot-count" {
 		return reconcile(s, path, b, user)
 	}

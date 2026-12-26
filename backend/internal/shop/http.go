@@ -165,7 +165,7 @@ func (a *App) store(w http.ResponseWriter, r *http.Request) {
 		jsonReply(w, scheduleRows(s, cfg, timeNow(), true), 200)
 		return
 	}
-	expire := path != "pack" && path != "lot-count" && path != "cod-check"
+	expire := path != "care" && path != "quote-reason" && path != "crm" && path != "pack" && path != "lot-count" && path != "cod-check"
 	v, e := a.DB.Update(r.Context(), expire, func(s State, tx pgx.Tx) (any, error) {
 		switch path {
 		case "notification-retry":
@@ -350,8 +350,18 @@ func (a *App) storeGet(w http.ResponseWriter, r *http.Request, path string) {
 		return
 	}
 	switch path {
+	case "simulation-slots":
+		if requireRole(s, user, "owner", "staff", "manager") != nil {
+			http.Error(w, "Forbidden", 403)
+			return
+		}
+		jsonReply(w, deliveryOptions(s, timeNow()), 200)
 	case "admin":
 		v := adminView(s, role(s, user))
+		if requireRole(s, user, "owner", "staff", "manager") == nil {
+			v["careOwners"] = careOwners(s)
+			v["careToday"] = millDay()
+		}
 		if role(s, user) == "owner" {
 			v["readiness"] = a.readiness(s)
 		}

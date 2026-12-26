@@ -81,7 +81,10 @@ export type Gift = {
     delivery?: { date: string; slot: string };
   };
 };
-export type RequestGift = import('../../lib/shop/types').Inquiry & { gifts?: Gift[] };
+export type RequestGift = import('../../lib/shop/types').Inquiry & {
+  blocker?: import('../../lib/shop/followup').Blocker;
+  gifts?: Gift[];
+};
 export function POS({
   data,
   reload,

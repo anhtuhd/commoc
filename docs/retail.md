@@ -1,4 +1,4 @@
-# Cốm Mộc Vị · Vận hành đến V1.7 trên Oracle
+# Cốm Mộc Vị · Vận hành đến V1.9 trên Oracle
 
 ## Trước khi nhận đơn
 
@@ -115,3 +115,19 @@ Trong Đơn hàng → Đóng gói và bàn giao, chủ cửa hàng, quản lý h
 - Tại Báo cáo → Đối soát COD, chọn khoảng ngày và ca, tải bảng COD riêng. Lọc theo ngày giao dự kiến hiện tại, dùng ngày tạo theo giờ Việt Nam nếu không xếp ca. Báo cáo doanh thu cũ vẫn theo ngày tạo. Phải thu loại trừ đơn hủy, thất bại và đã hoàn tiền. Đã thu bao gồm phần chưa đối soát. Cột giao thất bại theo trạng thái hiện tại có thể trùng khoản đã thu. Không cộng chéo các cột.
 - Chủ, quản lý hoặc kế toán đối chiếu từng đơn hoàn tất đã thu COD với chứng từ. Chỉ đánh dấu khớp khi tiền thực nhận bằng tổng đơn. Chênh lệch vẫn nằm trong danh sách chưa đối soát. Thao tác không cập nhật thanh toán. Đổi trạng thái thanh toán sẽ bỏ dấu khớp cũ. Chưa hỗ trợ thu một phần.
 - Nếu cần quay lui sau khi bật giới hạn hộp, dừng chuyển báo giá thành đơn trước. Phiên bản cũ không kiểm hạn mức hộp hoặc ghi lịch sử biến động mới. Sao lưu và đối chiếu các giao dịch phát sinh trước khi tiếp tục sử dụng sổ.
+
+## V1.8 · Lịch chăm sóc thủ công
+
+Chủ cửa hàng, quản lý và bán hàng vào Khách hàng. Chỉ đánh dấu đồng ý nhận ưu đãi khi khách thực sự đồng ý. Mở hồ sơ → Thêm lịch hẹn, ghi nội dung, chọn người phụ trách còn hoạt động và ngày hẹn theo giờ Việt Nam. Lịch xếp ngày gần trước, có thể lọc theo người. Nếu nhân viên nghỉ, chọn Đổi lịch hoặc giao lại cho các việc đang mở.
+
+Khi bấm việc trên lịch, hệ thống tải lại hồ sơ và kiểm tra đồng ý. Sau khi liên hệ thủ công, ghi kết quả đã liên hệ được, không liên hệ được hoặc hủy. Nếu cần gọi lại, tạo việc mới. Không có tin nhắn, cuộc gọi hoặc thông báo tự động. Khi khách rút đồng ý, bỏ dấu đồng ý và lưu. Máy chủ đóng việc chưa xong và ẩn lịch của khách. Phiên khác cập nhật khi tải lại hoặc trong chu kỳ làm mới 30 giây. Việc đã đóng do rút đồng ý không tự mở lại. Số liệu đơn hàng vẫn giữ nguyên.
+
+Chỉ số mua lại sau chăm sóc dùng số điện thoại duy nhất của khách còn đồng ý, đã có đơn hoàn tất và thanh toán trước lần liên hệ thành công đầu tiên, đủ 30 ngày quan sát sau mốc đó. Tử số là số khách có đơn tạo sau mốc và trong 30 ngày tiếp theo, hiện hoàn tất và đã thanh toán. Đơn hoàn tiền không tính. Mốc liên hệ là lúc ghi kết quả. Đây là quan sát theo thời gian, không gán doanh thu cho người chăm sóc. Tỷ lệ mua lần hai chung vẫn dùng định nghĩa V1.5.
+
+## V1.9 · Nhu cầu giao nhiều điểm
+
+Trong Tư vấn & hỗ trợ, chọn lý do chưa chốt cho yêu cầu đã có báo giá. Bảng 30 ngày đếm theo thời điểm ghi lý do mới nhất. Một yêu cầu chỉ được tính một lần dù có nhiều phiên bản. Có thể xóa lý do. Khi tạo đơn, yêu cầu được loại khỏi thống kê này.
+
+Mở Mô phỏng giao nhiều điểm của phiên bản mới nhất chưa tạo đơn. Tải lịch hiện tại hoặc thử ca mẫu, nhập tên gợi nhớ, số hộp, phí ước tính và ca từng điểm. Không nhập địa chỉ thật. Với 30 hộp, thử A 12 hộp phí 20.000 đồng và B 18 hộp phí 30.000 đồng. Ca mẫu sáng giới hạn 20 hộp, chuyển B sang chiều để thấy tổng phí 50.000 đồng. Hai điểm chung ca tiêu thụ hai lượt giao trong phép tính. Tổng dự kiến thay phí cũ bằng tổng phí từng điểm, giữ nguyên tiền hàng và ưu đãi của phiên bản đang xem.
+
+Dữ liệu mô phỏng chỉ ở trình duyệt, có thể mất khi đổi tab quản trị. Lịch là ảnh chụp tại lần tải, không giữ chỗ. Chưa hỗ trợ chuyển mô phỏng thành đơn nhiều địa chỉ, chia thanh toán, thu cọc hay hoàn từng phần. Luồng chính vẫn một địa chỉ và một lần thanh toán.

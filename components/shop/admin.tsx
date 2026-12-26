@@ -1,5 +1,7 @@
 'use client';
 import { Packing } from './packing';
+import { Simulation } from './simulation';
+import { blockers, reasons } from '../../lib/shop/followup';
 import { MillPanel } from './mill';
 import type { Sale } from '../../lib/shop/retail';
 import { giftStatus, printGift } from './gift-print';
@@ -1039,6 +1041,18 @@ export function Admin() {
         {tab === 'customers' && (
           <Customers
             {...props}
+            checkTask={(phone, task, open) =>
+              void action(async () => {
+                const snapshot = await api<AdminData>('admin');
+                setData(snapshot);
+                if (
+                  !snapshot.crm?.[phone]?.consent ||
+                  !snapshot.care?.some((t) => t.phone === phone && t.id === task && !t.closedAt)
+                )
+                  throw new Error('Việc không còn mở hoặc khách đã rút đồng ý.');
+                open();
+              })
+            }
             again={(old) => {
               setTab('pos');
               setSeed({ old });
@@ -1327,6 +1341,13 @@ export function Admin() {
             {vps && (
               <section className="panel">
                 <h2>Báo giá quà tặng</h2>
+                <h3>Chưa chốt · 30 ngày qua</h3>
+                <p>
+                  {blockers(data.inquiries as RequestGift[])
+                    .map((r) => reasons[r.key] + ' · ' + r.count)
+                    .join(' / ')}
+                </p>
+                <small>Mỗi yêu cầu tính một lần theo lý do mới nhất, loại yêu cầu đã tạo đơn.</small>
                 <p>
                   {quoted.length
                     ? converted +
@@ -1355,6 +1376,7 @@ export function Admin() {
                         Lập báo giá quà tặng
                       </button>
                     )}
+                    {i.gifts?.[0] && <Simulation key={i.gifts[0].id} i={i} run={props.run} busy={busy} />}
                     {i.gifts?.map((g, n) => (
                       <details key={g.id} open={n === 0}>
                         <summary>

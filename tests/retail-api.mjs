@@ -105,6 +105,39 @@ assert.ok(!JSON.stringify(await staff('admin')).includes('43210'));
 await staff('crm', { phone: order.customer.phone, consent: true, note: 'QA private' });
 assert.equal((await manager('admin')).crm[order.customer.phone].note, 'QA private');
 assert.ok(!JSON.stringify(await owner('public')).includes('QA private'));
+const profile = await staff('admin');
+const phone = order.customer.phone;
+const taskInput = {
+  phone,
+  action: 'save',
+  revision: profile.crm[phone].revision,
+  owner: profile.careOwners.find((m) => m.name === 'qa-staff').id,
+  title: 'QA manual follow up',
+  due: '2099-01-01',
+};
+for (const call of [warehouse, production, accountant, marketing]) {
+  await call('care', taskInput, 400);
+  await call('simulation-slots', undefined, 403);
+  await call('quote-reason', {}, 400);
+  assert.ok(!(await call('admin')).care);
+}
+await staff('care', taskInput);
+await staff('care', taskInput, 400);
+const openTask = (await manager('admin')).care[0];
+const finish = { ...taskInput, action: 'finish', result: 'reached', id: openTask.id, version: openTask.version };
+await manager('crm', { phone, consent: false, note: 'QA private', revision: taskInput.revision });
+await staff('care', finish, 400);
+await staff('crm', { phone, consent: true, note: 'stale', revision: taskInput.revision }, 400);
+const withdrawn = await staff('admin');
+assert.equal(withdrawn.care.length, 0);
+assert.deepEqual(withdrawn.orders, profile.orders);
+await staff('simulation-slots');
+const afterSim = await owner('admin');
+assert.deepEqual(withdrawn.orders, (await staff('admin')).orders);
+assert.deepEqual(afterSim.shipping, profile.shipping);
+assert.ok(!JSON.stringify(await owner('public')).includes(taskInput.title));
+console.log('PASS manual tasks, consent withdrawal across sessions, read-only simulation');
+
 assert.ok(!JSON.stringify(await owner('public')).includes('43210'));
 await owner('sales-mode', { mode: 'open' });
 assert.equal((await owner('public')).salesMode, 'open');
