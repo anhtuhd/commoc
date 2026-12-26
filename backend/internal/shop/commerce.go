@@ -16,8 +16,15 @@ var timeNow = time.Now
 var errQuoteChanged = fail("Giá hoặc lựa chọn đã thay đổi. Vui lòng cập nhật và xác nhận lại đơn hàng.")
 
 func quote(s State, b Object) (Object, error) {
+	return quoteCart(s, b, false)
+}
+
+func quoteCart(s State, b Object, pos bool) (Object, error) {
+	if !pos && s["salesMode"] == "paused" {
+		return nil, fail("Cửa hàng đang tạm dừng nhận đơn trực tuyến.")
+	}
 	cfg := obj(s["shipping"])
-	if !yes(cfg["enabled"]) || str(b["region"]) != "hanoi" {
+	if !pos && (!yes(cfg["enabled"]) || str(b["region"]) != "hanoi") {
 		return nil, fail("Khu vực này cần liên hệ để báo phí giao hàng.")
 	}
 	input := list(b["items"])
@@ -68,6 +75,13 @@ func quote(s State, b Object) (Object, error) {
 			return nil, fail("Mã ưu đãi không hợp lệ, đã hết hạn hoặc chưa đạt giá trị tối thiểu.")
 		}
 		discount = math.Min(math.Floor(subtotal*num(c["percent"])/100), math.Min(num(c["maxDiscount"]), subtotal))
+	}
+	if pos {
+		if !contains([]string{"counter", "facebook", "zalo", "phone", "web"}, str(b["channel"])) || !validAmount(b["fee"], 10000000) || !validAmount(b["manualDiscount"], subtotal-discount) || (b["channel"] == "counter" && num(b["fee"]) != 0) {
+			return nil, fail("Kiểm tra kênh bán, phí giao và số tiền giảm giá.")
+		}
+		shipping = num(b["fee"])
+		discount += num(b["manualDiscount"])
 	}
 	result := Object{"items": items, "subtotal": subtotal, "shipping": shipping, "discount": discount, "total": subtotal + shipping - discount, "coupon": code}
 	sum := sha256.Sum256(encoded(result))
@@ -182,16 +196,50 @@ func deliveryOptions(s State, now time.Time) []Object {
 	return result
 }
 func placeOrder(s State, b Object) (Object, error) {
-	c := obj(b["customer"])
+	return placeCart(s, b, "")
+}
+
+func requestKey(b Object, pos bool) string {
+	if pos {
+		return "pos:" + str(b["key"])
+	}
+	return str(b["key"])
+}
+
+// Only authenticated POS handlers may supply an operator.
+func placeCart(s State, b Object, operator string) (Object, error) {
+	pos := operator != ""
+	counter := pos && b["channel"] == "counter"
+	c := clean(obj(b["customer"]))
+	if pos {
+		c["region"] = "hanoi"
+	}
+	if counter {
+		c["address"] = "Nhận tại quầy"
+		c["region"] = "counter"
+	}
 	if len([]rune(strings.TrimSpace(str(c["name"])))) < 2 || len([]rune(str(c["name"]))) > 100 || !match(`^0[0-9]{9}$`, str(c["phone"])) || len([]rune(strings.TrimSpace(str(c["address"])))) < 8 || len([]rune(str(c["address"]))) > 300 || len([]rune(str(c["note"]))) > 1000 {
 		return nil, fail("Vui lòng kiểm tra họ tên, số điện thoại và địa chỉ nhận hàng.")
 	}
 	payment := str(b["payment"])
-	key := str(b["key"])
-	if !contains([]string{"cod", "bank"}, payment) || len(key) < 16 || len(key) > 100 {
+	key := requestKey(b, pos)
+	if !pos && strings.HasPrefix(key, "pos:") {
+		return nil, fail("Mã yêu cầu không hợp lệ.")
+	}
+	if counter && payment != "cash" && payment != "bank" {
+		return nil, fail("Chọn tiền mặt hoặc chuyển khoản.")
+	}
+	if (!contains([]string{"cod", "bank"}, payment) && !(counter && payment == "cash")) || len(str(b["key"])) < 16 || len(key) > 100 {
 		return nil, fail("Phương thức thanh toán hoặc mã yêu cầu không hợp lệ.")
 	}
-	hash := sha256.Sum256(encoded(Object{"items": b["items"], "customer": c, "payment": payment, "coupon": str(b["coupon"]), "delivery": b["delivery"]}))
+	payload := Object{"items": b["items"], "customer": c, "payment": payment, "coupon": str(b["coupon"]), "delivery": b["delivery"]}
+	if pos {
+		for _, k := range []string{"channel", "manualDiscount", "fee"} {
+			payload[k] = b[k]
+		}
+		payload["operator"] = operator
+	}
+	hash := sha256.Sum256(encoded(payload))
 	fingerprint := hex.EncodeToString(hash[:])
 	if old := find(s, "orders", "key", key); old != nil {
 		oldFingerprint := str(old["fingerprint"])
@@ -215,7 +263,7 @@ func placeOrder(s State, b Object) (Object, error) {
 		return nil, fail("Cửa hàng chưa bật chuyển khoản. Vui lòng chọn COD.")
 	}
 	var delivery any
-	if yes(obj(s["shipping"])["scheduleEnabled"]) {
+	if !counter && yes(obj(s["shipping"])["scheduleEnabled"]) {
 		for _, v := range deliveryOptions(s, timeNow()) {
 			if v["date"] == obj(b["delivery"])["date"] && v["slot"] == obj(b["delivery"])["slot"] {
 				delivery = Object{"date": v["date"], "slot": v["slot"]}
@@ -228,7 +276,7 @@ func placeOrder(s State, b Object) (Object, error) {
 	}
 	qb := clean(b)
 	qb["region"] = c["region"]
-	q, e := quote(s, qb)
+	q, e := quoteCart(s, qb, pos)
 	if e != nil {
 		return nil, e
 	}
@@ -257,6 +305,36 @@ func placeOrder(s State, b Object) (Object, error) {
 	q["paymentStatus"] = "unpaid"
 	q["note"] = ""
 	q["utm"] = truncate(str(b["utm"]), 200)
+	ops := Object{"channel": "web"}
+	if pos {
+		ops["operator"] = operator
+		ops["channel"] = b["channel"]
+		ops["manualDiscount"] = b["manualDiscount"]
+		q["utm"] = ""
+	}
+	if counter {
+		ops["actualFee"] = 0
+	}
+	if payment == "cash" {
+		q["paymentStatus"] = "paid"
+		q["status"] = "completed"
+		q["paidAt"] = nowISO()
+	}
+	costs := obj(s["costs"])
+	totalCost := 0.
+	complete := true
+	for _, i := range list(q["items"]) {
+		cost, ok := costs[str(i["id"])]
+		if !ok {
+			complete = false
+			break
+		}
+		totalCost += num(cost) * num(i["quantity"])
+	}
+	if complete {
+		ops["cost"] = totalCost
+	}
+	q["ops"] = ops
 	q["brand"] = Object{}
 	for _, k := range []string{"name", "phone", "bankName", "bankAccount", "bankHolder", "bankBin"} {
 		if v, ok := brand[k]; ok {
@@ -282,7 +360,7 @@ func placeOrder(s State, b Object) (Object, error) {
 	return q, nil
 }
 
-var transitions = map[string][]string{"new": {"confirmed", "cancelled"}, "confirmed": {"preparing", "cancelled"}, "preparing": {"shipping", "cancelled"}, "shipping": {"completed"}, "completed": {}, "cancelled": {}}
+var transitions = map[string][]string{"new": {"confirmed", "cancelled"}, "confirmed": {"preparing", "cancelled"}, "preparing": {"shipping", "cancelled"}, "shipping": {"completed", "delivery_failed"}, "delivery_failed": {"shipping", "cancelled"}, "completed": {}, "cancelled": {}}
 
 func changeOrder(s State, b Object) error {
 	o := find(s, "orders", "id", str(b["id"]))
@@ -290,7 +368,9 @@ func changeOrder(s State, b Object) error {
 		return fail("Không tìm thấy đơn.")
 	}
 	status, payment := str(b["status"]), str(b["paymentStatus"])
-	if status != str(o["status"]) && !contains(transitions[str(o["status"])], status) {
+	if obj(o["ops"])["channel"] == "counter" && status == "completed" && payment == "paid" && contains([]string{"new", "confirmed", "preparing"}, str(o["status"])) {
+		// Pickups need no shipping step.
+	} else if status != str(o["status"]) && !contains(transitions[str(o["status"])], status) {
 		return fail("Không thể chuyển trạng thái này.")
 	}
 	if !contains([]string{"unpaid", "paid", "refunded"}, payment) {
@@ -325,11 +405,45 @@ func changeOrder(s State, b Object) error {
 	if previousStatus == "cancelled" && payment != previousPayment && !refund {
 		return fail("Đơn đã hủy: cần đối soát riêng.")
 	}
-	if status == "cancelled" && str(o["status"]) != "cancelled" {
-		for _, i := range list(o["items"]) {
-			p := find(s, "products", "id", str(i["id"]))
-			if p != nil {
-				p["stock"] = num(p["stock"]) + num(i["quantity"])
+	ops := obj(o["ops"])
+	if previousPayment == "paid" && payment == "unpaid" && (previousStatus == "delivery_failed" || o["payment"] == "cash") {
+		return fail("Đơn đã thu tiền, cần ghi nhận hoàn tiền.")
+	}
+	if v, ok := b["actualFee"]; ok {
+		if !validAmount(v, 10000000) {
+			return fail("Phí giao thực tế không hợp lệ.")
+		}
+		ops["actualFee"] = v
+	}
+	if status == "delivery_failed" && previousStatus != status {
+		reason := strings.TrimSpace(str(b["failureReason"]))
+		if reason == "" || len([]rune(reason)) > 500 {
+			return fail("Cần ghi lý do giao thất bại.")
+		}
+		ops["failures"] = append(list(ops["failures"]), Object{"at": nowISO(), "reason": reason, "tracking": o["tracking"]})
+	}
+	if tracking, ok := b["tracking"]; ok {
+		o["tracking"] = truncate(strings.TrimSpace(str(tracking)), 100)
+	}
+	if carrier, ok := b["carrier"]; ok {
+		o["carrier"] = truncate(strings.TrimSpace(str(carrier)), 100)
+	}
+	if status == "cancelled" && previousStatus != "cancelled" {
+		restock := true
+		if previousStatus == "delivery_failed" {
+			v, ok := b["restock"].(bool)
+			if !ok {
+				return fail("Cần xác nhận hàng hoàn có thể nhập lại kho hay không.")
+			}
+			restock = v
+			ops["restocked"] = v
+		}
+		if restock {
+			for _, i := range list(o["items"]) {
+				p := find(s, "products", "id", str(i["id"]))
+				if p != nil {
+					p["stock"] = num(p["stock"]) + num(i["quantity"])
+				}
 			}
 		}
 		if c := find(s, "coupons", "code", str(o["coupon"])); c != nil {
@@ -341,6 +455,10 @@ func changeOrder(s State, b Object) error {
 		o["refundReason"] = reason
 		o["refundReference"] = reference
 	}
+	if payment == "paid" && previousPayment != "paid" {
+		o["paidAt"] = nowISO()
+	}
+	o["ops"] = ops
 	o["status"] = status
 	o["paymentStatus"] = payment
 	o["note"] = truncate(str(b["note"]), 1000)

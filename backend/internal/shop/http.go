@@ -86,7 +86,7 @@ func body(w http.ResponseWriter, r *http.Request, limit int64) (Object, error) {
 	return b, e
 }
 func publicData(s State) Object {
-	v := Object{"brand": clean(obj(s["brand"]), "draft"), "shipping": s["shipping"], "collections": list(s["collections"])}
+	v := Object{"salesMode": s["salesMode"], "brand": clean(obj(s["brand"]), "draft"), "shipping": s["shipping"], "collections": list(s["collections"])}
 	for _, key := range []string{"products", "campaigns", "articles", "reviews"} {
 		rows := []Object{}
 		for _, r := range list(s[key]) {
@@ -163,14 +163,30 @@ func (a *App) store(w http.ResponseWriter, r *http.Request) {
 			return Object{"ok": true}, nil
 		case "quote":
 			return quote(s, b)
-		case "orders":
-			existing := find(s, "orders", "key", str(b["key"]))
-			o, e := placeOrder(s, b)
+		case "pos-quote":
+			if e := requireRole(s, user, "owner", "staff", "manager"); e != nil {
+				return nil, e
+			}
+			return quoteCart(s, b, true)
+		case "orders", "pos-order":
+			pos := path == "pos-order"
+			by := ""
+			if pos {
+				if e := requireRole(s, user, "owner", "staff", "manager"); e != nil {
+					return nil, e
+				}
+				by = actor(s, user)
+			}
+			existing := find(s, "orders", "key", requestKey(b, pos))
+			o, e := placeCart(s, b, by)
 			if e != nil {
 				return nil, e
 			}
 			if existing == nil {
-				audit(s, "customer", "Tạo đơn "+str(o["number"]))
+				if !pos {
+					by = "customer"
+				}
+				audit(s, by, "Tạo đơn "+str(o["number"]))
 				appendEvent(s, "order_created", str(o["utm"]))
 				if str(obj(s["notifications"])["enabledAt"]) != "" {
 					if e = a.enqueue(r.Context(), tx, "order:"+str(o["id"]), "", "order.created", orderMessage(o, a.Site)); e != nil {
@@ -178,14 +194,17 @@ func (a *App) store(w http.ResponseWriter, r *http.Request) {
 					}
 				}
 			}
-			return clean(o, "key", "fingerprint", "customer", "note", "refundReason", "refundReference", "refundedBy"), nil
+			if pos {
+				return clean(o, "key", "fingerprint", "ops", "refundReference", "refundReason"), nil
+			}
+			return clean(o, "key", "fingerprint", "ops", "customer", "note", "refundReason", "refundReference", "refundedBy"), nil
 		case "track-order":
 			o := find(s, "orders", "number", strings.ToUpper(strings.TrimSpace(str(b["number"]))))
 			if o == nil || str(obj(o["customer"])["phone"]) != str(b["phone"]) {
 				return nil, fail("Không tìm thấy đơn phù hợp.")
 			}
 			v := Object{}
-			for _, k := range []string{"number", "status", "paymentStatus", "total", "createdAt", "items", "delivery", "paymentExpiresAt", "payment", "paymentCode", "paidAt", "brand"} {
+			for _, k := range []string{"number", "tracking", "carrier", "status", "paymentStatus", "total", "createdAt", "items", "delivery", "paymentExpiresAt", "payment", "paymentCode", "paidAt", "brand"} {
 				if x, ok := o[k]; ok {
 					v[k] = x
 				}
@@ -256,9 +275,12 @@ func (a *App) storeGet(w http.ResponseWriter, r *http.Request, path string) {
 	if path == "session" {
 		var u any
 		var roleValue any
-		if user != "" {
+		if role(s, user) != "" {
 			u = Object{"id": user, "name": "Chủ cửa hàng", "email": a.AdminEmail}
 			roleValue = role(s, user)
+			if m := find(s, "team", "id", user); m != nil {
+				u = Object{"id": m["login"], "name": m["name"], "email": ""}
+			}
 		}
 		jsonReply(w, Object{"user": u, "role": roleValue, "setup": false}, 200)
 		return
@@ -267,31 +289,15 @@ func (a *App) storeGet(w http.ResponseWriter, r *http.Request, path string) {
 		http.Error(w, "Unauthorized", 401)
 		return
 	}
-	if e = requireRole(s, user, "owner", "staff", "editor"); e != nil {
+	if role(s, user) == "" {
 		http.Error(w, "Forbidden", 403)
 		return
 	}
 	switch path {
 	case "admin":
-		v := Object{}
-		for _, k := range []string{"brand", "products", "collections", "campaigns", "articles", "coupons", "shipping", "orders", "inquiries", "reviews", "audit", "admins", "events"} {
-			v[k] = s[k]
-		}
-		v["products"] = adminProducts(s)
-		orders := []Object{}
-		for _, o := range list(s["orders"]) {
-			orders = append(orders, clean(o, "key", "fingerprint"))
-		}
-		sort.Slice(orders, func(i, j int) bool { return str(orders[i]["createdAt"]) > str(orders[j]["createdAt"]) })
-		v["orders"] = orders
-		if role(s, user) == "editor" {
-			v["orders"] = []Object{}
-			v["inquiries"] = []Object{}
-		}
-		if role(s, user) != "owner" {
-			for _, k := range []string{"reviews", "audit", "admins", "events"} {
-				v[k] = []Object{}
-			}
+		v := adminView(s, role(s, user))
+		if role(s, user) == "owner" {
+			v["readiness"] = Object{"webhook": len(a.SePaySecret) >= 32, "live": a.Mode == "live", "auto": a.AutoMatch, "sepay": yes(obj(s["payments"])["enabled"]), "zalo": obj(s["zaloStatus"])["state"], "notifications": yes(obj(s["notifications"])["enabled"])}
 		}
 		jsonReply(w, v, 200)
 	case "notifications":
@@ -318,7 +324,7 @@ func (a *App) storeGet(w http.ResponseWriter, r *http.Request, path string) {
 			http.Error(w, "Forbidden", 403)
 			return
 		}
-		jsonReply(w, Object{"version": 1, "exportedAt": nowISO(), "state": s}, 200)
+		jsonReply(w, Object{"version": 1, "exportedAt": nowISO(), "state": clean(s, "team")}, 200)
 	default:
 		http.NotFound(w, r)
 	}
@@ -333,7 +339,7 @@ func (a *App) media(w http.ResponseWriter, r *http.Request, key string) {
 }
 func (a *App) upload(w http.ResponseWriter, r *http.Request) {
 	s, e := a.DB.Read(r.Context())
-	if e != nil || requireRole(s, a.user(r), "owner", "editor") != nil {
+	if e != nil || requireRole(s, a.user(r), "owner", "editor", "manager", "marketing") != nil {
 		http.Error(w, "Forbidden", 403)
 		return
 	}

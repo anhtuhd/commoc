@@ -23,18 +23,44 @@ func adminProducts(s State) []Object {
 }
 
 func (a *App) adminAction(s State, path string, b Object, user string) (any, error) {
-	owner := []string{"review-moderate", "brand", "brand-publish", "brand-restore", "shipping", "coupon", "admins", "restore", "notifications", "zalo-connect", "zalo-disconnect", "notification-retry"}
-	roles := []string{"owner", "editor"}
-	if contains(owner, path) {
-		roles = []string{"owner"}
-	}
-	if path == "order" || path == "inquiry" {
-		roles = []string{"owner", "staff"}
+	roles := []string{"owner"}
+	switch path {
+	case "product":
+		roles = append(roles, "manager", "editor")
+	case "collection", "campaign", "article":
+		roles = append(roles, "manager", "editor", "marketing")
+	case "coupon":
+		roles = append(roles, "manager", "marketing")
+	case "order":
+		roles = append(roles, "manager", "staff", "accountant")
+	case "inquiry", "crm":
+		roles = append(roles, "manager", "staff")
+	case "stock":
+		roles = append(roles, "manager", "warehouse")
+	case "prepare":
+		roles = append(roles, "manager", "production")
+	case "review-moderate", "shipping":
+		roles = append(roles, "manager")
+	case "cost":
+		roles = append(roles, "manager", "accountant")
 	}
 	if e := requireRole(s, user, roles...); e != nil {
 		return nil, e
 	}
 	switch path {
+	case "team":
+		if e := a.updateMember(s, b); e != nil {
+			return nil, e
+		}
+		audit(s, user, "Tài khoản "+str(b["login"])+" · "+str(b["role"])+" · active="+fmt.Sprint(b["active"]))
+		return Object{"ok": true}, nil
+	case "sales-mode", "crm", "stock", "prepare", "cost":
+		label, e := operationalChange(s, path, b)
+		if e != nil {
+			return nil, e
+		}
+		audit(s, actor(s, user), path+" "+label)
+		return Object{"ok": true}, nil
 	case "product", "collection", "campaign", "article", "coupon":
 		v, e := validate(path, b)
 		if e != nil {
@@ -133,7 +159,19 @@ func (a *App) adminAction(s State, path string, b Object, user string) (any, err
 	case "order":
 		o := find(s, "orders", "id", str(b["id"]))
 		refund := b["paymentStatus"] == "refunded" && o["paymentStatus"] != "refunded"
-		if role(s, user) != "owner" {
+		r := role(s, user)
+		if r == "accountant" {
+			if o == nil || o["status"] != b["status"] || (o["paymentStatus"] != b["paymentStatus"] && !(o["paymentStatus"] == "unpaid" && b["paymentStatus"] == "paid")) {
+				return nil, fail("Kế toán chỉ được xác nhận thanh toán.")
+			}
+			b = Object{"id": o["id"], "status": o["status"], "paymentStatus": b["paymentStatus"], "note": o["note"], "actualFee": b["actualFee"]}
+			if b["actualFee"] == nil {
+				delete(b, "actualFee")
+			}
+		} else if r != "owner" {
+			if r == "staff" {
+				delete(b, "actualFee")
+			}
 			if o == nil || o["paymentStatus"] != b["paymentStatus"] {
 				return nil, fail("Chỉ chủ cửa hàng được đối soát thanh toán.")
 			}
@@ -146,6 +184,7 @@ func (a *App) adminAction(s State, path string, b Object, user string) (any, err
 			audit(s, user, "Ghi nhận hoàn tiền "+str(o["number"]))
 			return Object{"ok": true}, nil
 		}
+		path += " " + str(o["number"]) + " " + str(o["status"]) + " " + str(o["paymentStatus"])
 	case "inquiry":
 		o := find(s, "inquiries", "id", str(b["id"]))
 		if o == nil || !contains([]string{"new", "processing", "closed"}, str(b["status"])) {
@@ -163,7 +202,7 @@ func (a *App) adminAction(s State, path string, b Object, user string) (any, err
 		r["status"] = status
 		r["reason"] = reason
 		r["moderatedAt"] = nowISO()
-		r["moderatedBy"] = user
+		r["moderatedBy"] = actor(s, user)
 	case "notifications":
 		if _, ok := b["enabled"].(bool); !ok || !match(`^0[0-9]{9}$`, str(b["phone"])) {
 			return nil, fail("Nhập số Zalo Việt Nam 10 số.")
@@ -184,12 +223,10 @@ func (a *App) adminAction(s State, path string, b Object, user string) (any, err
 		}
 		s["notifications"] = config
 		s["zaloStatus"] = Object{"state": "pending", "updatedAt": nowISO()}
-	case "admins":
-		return nil, fail("VPS hiện chỉ hỗ trợ tài khoản chủ cửa hàng.")
 	default:
 		return nil, fail("Thao tác không tồn tại.")
 	}
-	audit(s, user, path)
+	audit(s, actor(s, user), path)
 	return Object{"ok": true}, nil
 }
 func inquiry(s State, b Object) (any, error) {

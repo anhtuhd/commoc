@@ -38,7 +38,7 @@ func (a *App) user(r *http.Request) string {
 		return ""
 	}
 	var b Object
-	if json.Unmarshal(raw, &b) != nil || num(b["expires"]) <= float64(time.Now().UnixMilli()) || str(b["user"]) != a.AdminUser {
+	if json.Unmarshal(raw, &b) != nil || num(b["expires"]) <= float64(time.Now().UnixMilli()) || (str(b["user"]) != a.AdminUser && !strings.HasPrefix(str(b["user"]), "member:")) {
 		return ""
 	}
 	return str(b["user"])
@@ -101,16 +101,35 @@ func (a *App) auth(w http.ResponseWriter, r *http.Request) {
 	}
 	r.Body = http.MaxBytesReader(w, r.Body, 4096)
 	e := a.rate(r.Context(), "login:"+clientKey(r), 10)
-	if e != nil || r.ParseForm() != nil || !a.password(r.Form.Get("username"), r.Form.Get("password")) {
+	user := ""
+	if e == nil && r.ParseForm() == nil {
+		login := strings.TrimSpace(r.Form.Get("username"))
+		pw := r.Form.Get("password")
+		if login == a.AdminUser {
+			if a.password(login, pw) {
+				user = login
+			}
+		} else if s, err := a.DB.Read(r.Context()); err == nil {
+			m := find(s, "team", "login", strings.ToLower(login))
+			verifier := App{AdminUser: str(m["login"]), PasswordHash: str(m["credential"])}
+			if yes(m["active"]) && verifier.password(strings.ToLower(login), pw) {
+				user = str(m["id"])
+			}
+		}
+	}
+	if user == "" {
 		http.Redirect(w, r, a.Site+"/dang-nhap?error=1", 303)
 		return
 	}
-	http.SetCookie(w, &http.Cookie{Name: cookieName, Value: a.session(a.AdminUser), Path: "/", Secure: true, HttpOnly: true, SameSite: http.SameSiteStrictMode, MaxAge: 28800})
+	http.SetCookie(w, &http.Cookie{Name: cookieName, Value: a.session(user), Path: "/", Secure: true, HttpOnly: true, SameSite: http.SameSiteStrictMode, MaxAge: 28800})
 	http.Redirect(w, r, a.Site+"/quan-tri", 303)
 }
 func role(s State, user string) string {
 	if user == "" {
 		return ""
+	}
+	if m := find(s, "team", "id", user); yes(m["active"]) && contains(teamRoles, str(m["role"])) {
+		return str(m["role"])
 	}
 	for _, v := range list(s["admins"]) {
 		if str(v["id"]) == user {
