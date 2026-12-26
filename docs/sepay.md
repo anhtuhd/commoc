@@ -1,4 +1,6 @@
-# SePay và Zalo — vận hành
+# SePay và Zalo trên bản Node/SQLite cũ
+
+> Oracle dùng Go và PostgreSQL. Xem [hướng dẫn V1.1 và V1.2](retail.md) trước khi thao tác. Không chạy các lệnh SQLite dưới đây trên Oracle.
 
 Bản VPS Node/SQLite. Người dùng chọn deploy trước, liên kết ngân hàng/SePay và Zalo sau. Chưa có giao dịch thật được kiểm thử.
 

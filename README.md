@@ -4,6 +4,8 @@ Source: https://github.com/anhtuhd/commoc · Website: https://pishare.cloud
 
 Giao diện React/Next.js được giữ nguyên lâu dài: SSR, metadata, canonical, sitemap, robots và JSON-LD vẫn do Next.js tạo từ API public của Go. Next.js không còn đọc hoặc ghi SQLite. Go quản lý API, đăng nhập, phân quyền, catalog, đơn hàng, tồn kho, coupon, lịch giao, review, SePay, outbox và số đo hiệu năng. Công cụ kiểm tra HTML SEO chạy trong Next.js với quyền quản trị do Go xác thực.
 
+Xem [hướng dẫn V1.1 và V1.2](docs/retail.md) về mở bán, nhân sự, bán tại quầy, giao lại, khách hàng, báo cáo và sao lưu mã hóa.
+
 ## Kiến trúc
 
 Cloudflare → Caddy → Next.js → Go → PostgreSQL. Go worker → Zalo bridge Node.js (`zca-js`). Database và bridge chỉ nằm trong mạng Docker riêng; frontend/API chỉ bind localhost trên VPS.
