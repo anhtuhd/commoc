@@ -13,6 +13,7 @@ import (
 )
 
 var timeNow = time.Now
+var errQuoteChanged = fail("Giá hoặc lựa chọn đã thay đổi. Vui lòng cập nhật và xác nhận lại đơn hàng.")
 
 func quote(s State, b Object) (Object, error) {
 	cfg := obj(s["shipping"])
@@ -231,15 +232,9 @@ func placeOrder(s State, b Object) (Object, error) {
 	if e != nil {
 		return nil, e
 	}
-	for _, item := range list(b["items"]) {
-		p := find(s, "products", "id", str(item["id"]))
-		configurable := yes(p["noteEnabled"])
-		for _, group := range list(p["optionGroups"]) {
-			configurable = configurable || yes(group["active"])
-		}
-		if configurable && str(b["quoteRevision"]) != str(q["quoteRevision"]) {
-			return nil, fail("Giá hoặc lựa chọn đã thay đổi. Vui lòng cập nhật và xác nhận lại đơn hàng.")
-		}
+	// All carts must confirm the exact server quote. Replays returned above need no new reservation.
+	if str(b["quoteRevision"]) != str(q["quoteRevision"]) {
+		return nil, errQuoteChanged
 	}
 	delete(q, "quoteRevision")
 	for _, i := range list(q["items"]) {
@@ -304,13 +299,30 @@ func changeOrder(s State, b Object) error {
 	if str(o["sepayTransactionId"]) != "" && payment == "unpaid" && str(o["paymentStatus"]) != "unpaid" {
 		return fail("Thanh toán SePay không thể đặt lại chưa thanh toán.")
 	}
-	if payment == "refunded" && !contains([]string{"paid", "refunded"}, str(o["paymentStatus"])) {
-		return fail("Chỉ hoàn tiền đơn đã thanh toán.")
+	previousStatus, previousPayment := str(o["status"]), str(o["paymentStatus"])
+	if previousPayment == "refunded" && payment != "refunded" {
+		return fail("Không thể đổi trạng thái thanh toán sau khi hoàn tiền.")
+	}
+	if payment == "refunded" && status != previousStatus && status != "cancelled" {
+		return fail("Không thể tiếp tục xử lý giao hàng khi đã hoàn tiền.")
+	}
+	refund := payment == "refunded" && previousPayment != "refunded"
+	reason, reference := strings.TrimSpace(str(b["refundReason"])), strings.TrimSpace(str(b["refundReference"]))
+	if refund {
+		if previousPayment != "paid" {
+			return fail("Chỉ hoàn tiền đơn đã thanh toán.")
+		}
+		if status != "cancelled" && status != "completed" {
+			return fail("Chỉ ghi nhận hoàn tiền khi hủy đơn, sau khi hủy hoặc sau khi hoàn tất.")
+		}
+		if reason == "" || reference == "" || len([]rune(reason)) > 500 || len([]rune(reference)) > 100 {
+			return fail("Cần lý do hoàn tiền và mã tham chiếu của chứng từ hoàn.")
+		}
 	}
 	if str(o["payment"]) == "bank" && payment == "unpaid" && contains([]string{"preparing", "shipping", "completed"}, status) {
 		return fail("Đối soát thanh toán trước khi chuẩn bị đơn chuyển khoản.")
 	}
-	if str(o["status"]) == "cancelled" && payment != str(o["paymentStatus"]) {
+	if previousStatus == "cancelled" && payment != previousPayment && !refund {
 		return fail("Đơn đã hủy: cần đối soát riêng.")
 	}
 	if status == "cancelled" && str(o["status"]) != "cancelled" {
@@ -323,6 +335,11 @@ func changeOrder(s State, b Object) error {
 		if c := find(s, "coupons", "code", str(o["coupon"])); c != nil {
 			c["used"] = math.Max(0, num(c["used"])-1)
 		}
+	}
+	if refund {
+		o["refundedAt"] = nowISO()
+		o["refundReason"] = reason
+		o["refundReference"] = reference
 	}
 	o["status"] = status
 	o["paymentStatus"] = payment

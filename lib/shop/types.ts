@@ -9,7 +9,16 @@ export type Collection={sortOrder?:number;id:string;name:string;description:stri
 export type Campaign={mobileImage?:string;id:string;title:string;text:string;image:string;href:string;startsAt:string;endsAt:string;active:boolean};
 export type Article={id:string;title:string;summary:string;body:string;image:string;published:boolean};
 export type Coupon={code:string;percent:number;minimum:number;maxDiscount:number;limit:number;used:number;endsAt:string;active:boolean};
-export type Order={paymentCode?:string;paidAt?:string;paymentSource?:string;sepayTransactionId?:string;paymentExpiresAt?:string;delivery?:{date:string;slot:string};id:string;number:string;key:string;fingerprint:string;createdAt:string;customer:{name:string;phone:string;address:string;region:string;note:string};items:{id:string;name:string;unit:string;quantity:number;price:number}[];subtotal:number;shipping:number;discount:number;total:number;coupon:string;payment:'cod'|'bank';status:string;paymentStatus:string;note:string;brand:{name:string;phone:string;bankName:string;bankAccount:string;bankHolder:string;bankBin?:string};utm:string};
+export type Order={
+  refundedBy?:string;
+  refundedAt?:string;
+  refundReference?:string;
+  refundReason?:string;
+  paymentCode?:string;paidAt?:string;paymentSource?:string;sepayTransactionId?:string;paymentExpiresAt?:string;delivery?:{date:string;slot:string};id:string;number:string;key:string;fingerprint:string;createdAt:string;customer:{name:string;phone:string;address:string;region:string;note:string};items:{
+    id:string;name:string;unit:string;quantity:number;price:number;
+    options?:{id:string;name:string;groupId:string;groupName:string;priceDelta:number}[];
+    note?:string;
+  }[];subtotal:number;shipping:number;discount:number;total:number;coupon:string;payment:'cod'|'bank';status:string;paymentStatus:string;note:string;brand:{name:string;phone:string;bankName:string;bankAccount:string;bankHolder:string;bankBin?:string};utm:string};
 export type Inquiry={quantity?:number;id:string;createdAt:string;name:string;phone:string;email:string;message:string;type:'contact'|'quote'|'after_sales';productId:string;orderId:string;status:string;assignee:string};
 export type ShopState={payments?:{enabled:boolean;accountNumber:string;gateway:string;bankBin:string};reviews?:Review[];notifications?:{enabled:boolean;phone:string;enabledAt?:string;command?:string;requestId?:string};zaloStatus?:{state:string;message?:string;qr?:string;expiresAt?:number;updatedAt:string};notificationLog?:Record<string,{sent:boolean;attempts:number;at:string;retryAt:number}>;brand:Brand;brandHistory:Brand[];products:Product[];collections:Collection[];campaigns:Campaign[];articles:Article[];coupons:Coupon[];orders:Order[];inquiries:Inquiry[];admins:{id:string;email:string;role:'owner'|'staff'|'editor'}[];audit:{at:string;actor:string;action:string}[];shipping:{fee:number;freeFrom:number;regionLabel:string;enabled:boolean;paymentMinutes?:number;scheduleEnabled?:boolean;leadHours?:number;maxDays?:number;slots?:{label:string;start:string;capacity:number}[]};rate:{[key:string]:{count:number;until:number}};events:{name:string;at:string;source:string}[]};
 export type PublicData=Pick<ShopState,'brand'|'products'|'collections'|'campaigns'|'articles'|'shipping'>&{reviews?:PublicReview[]};

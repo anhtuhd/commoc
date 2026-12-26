@@ -61,6 +61,10 @@ func jsonReply(w http.ResponseWriter, v any, status int) {
 	_ = json.NewEncoder(w).Encode(v)
 }
 func errorReply(w http.ResponseWriter, e error) {
+	if errors.Is(e, errQuoteChanged) {
+		jsonReply(w, Object{"error": e.Error(), "code": "quote_changed"}, http.StatusConflict)
+		return
+	}
 	var pgerr *pgconn.PgError
 	if errors.As(e, &pgerr) || errors.Is(e, context.DeadlineExceeded) {
 		jsonReply(w, Object{"error": "Không thể lưu dữ liệu. Vui lòng thử lại."}, 503)
@@ -174,7 +178,7 @@ func (a *App) store(w http.ResponseWriter, r *http.Request) {
 					}
 				}
 			}
-			return clean(o, "key", "fingerprint", "customer", "note"), nil
+			return clean(o, "key", "fingerprint", "customer", "note", "refundReason", "refundReference", "refundedBy"), nil
 		case "track-order":
 			o := find(s, "orders", "number", strings.ToUpper(strings.TrimSpace(str(b["number"]))))
 			if o == nil || str(obj(o["customer"])["phone"]) != str(b["phone"]) {
@@ -273,6 +277,7 @@ func (a *App) storeGet(w http.ResponseWriter, r *http.Request, path string) {
 		for _, k := range []string{"brand", "products", "collections", "campaigns", "articles", "coupons", "shipping", "orders", "inquiries", "reviews", "audit", "admins", "events"} {
 			v[k] = s[k]
 		}
+		v["products"] = adminProducts(s)
 		orders := []Object{}
 		for _, o := range list(s["orders"]) {
 			orders = append(orders, clean(o, "key", "fingerprint"))

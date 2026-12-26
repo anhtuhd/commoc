@@ -14,6 +14,7 @@ assert.equal(login.status,303);const cookie=login.headers.get('set-cookie')?.spl
 const customer={name:'Khách QA SePay',phone:'0901234567',address:'12 Phố Huế Hà Nội',region:'hanoi',note:'TEST ONLY'};
 const product=pub.products.find(p=>p.mode==='fixed'&&p.stock>5);
 const draft={items:[{id:product.id,quantity:1}],customer,payment:'bank',key:crypto.randomUUID()};
+draft.quoteRevision=(await (await post('/api/store/quote',{items:draft.items,region:customer.region})).json()).quoteRevision;
 const created=await post('/api/store/orders',draft);assert.equal(created.status,201);const order=await created.json();assert.match(order.paymentCode,/^MV[A-F0-9]{12}$/);
 assert.equal((await (await post('/api/store/orders',draft)).json()).id,order.id);
 const quote=await (await post('/api/store/quote',{items:draft.items,region:'hanoi'})).json();assert.equal(order.total,quote.total);

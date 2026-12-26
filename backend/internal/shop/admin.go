@@ -1,9 +1,26 @@
 package shop
 
 import (
+	"crypto/sha256"
+	"fmt"
 	"strings"
 	"time"
 )
+
+// Only expose this precondition on the admin projection, never in the catalog or backups.
+func productRevision(p Object) string {
+	return fmt.Sprintf("%x", sha256.Sum256(encoded(p)))
+}
+
+func adminProducts(s State) []Object {
+	products := []Object{}
+	for _, p := range list(s["products"]) {
+		row := clean(p)
+		row["productRevision"] = productRevision(p)
+		products = append(products, row)
+	}
+	return products
+}
 
 func (a *App) adminAction(s State, path string, b Object, user string) (any, error) {
 	owner := []string{"review-moderate", "brand", "brand-publish", "brand-restore", "shipping", "coupon", "admins", "restore", "notifications", "zalo-connect", "zalo-disconnect", "notification-retry"}
@@ -30,6 +47,11 @@ func (a *App) adminAction(s State, path string, b Object, user string) (any, err
 		}
 		old := find(s, table, field, str(v[field]))
 		if path == "product" {
+			// Compare inside Store.Update, under the same transaction lock as checkout.
+			revision := str(b["productRevision"])
+			if (old != nil && revision != productRevision(old)) || (old == nil && revision != "") {
+				return nil, fail("Sản phẩm hoặc tồn kho đã thay đổi. Hãy tải lại trang rồi mở lại sản phẩm trước khi lưu.")
+			}
 			for _, p := range list(s[table]) {
 				if p["sku"] == v["sku"] && p["id"] != v["id"] {
 					return nil, fail("SKU đã tồn tại.")
@@ -109,14 +131,20 @@ func (a *App) adminAction(s State, path string, b Object, user string) (any, err
 			s[key] = input[key]
 		}
 	case "order":
+		o := find(s, "orders", "id", str(b["id"]))
+		refund := b["paymentStatus"] == "refunded" && o["paymentStatus"] != "refunded"
 		if role(s, user) != "owner" {
-			o := find(s, "orders", "id", str(b["id"]))
 			if o == nil || o["paymentStatus"] != b["paymentStatus"] {
 				return nil, fail("Chỉ chủ cửa hàng được đối soát thanh toán.")
 			}
 		}
 		if e := changeOrder(s, b); e != nil {
 			return nil, e
+		}
+		if refund {
+			o["refundedBy"] = user
+			audit(s, user, "Ghi nhận hoàn tiền "+str(o["number"]))
+			return Object{"ok": true}, nil
 		}
 	case "inquiry":
 		o := find(s, "inquiries", "id", str(b["id"]))

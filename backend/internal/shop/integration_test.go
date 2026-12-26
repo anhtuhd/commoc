@@ -312,6 +312,11 @@ func TestDeliveryCapacityAndCouponAreReservedAtomically(t *testing.T) {
 	b := orderInput()
 	b["delivery"] = Object{"date": date, "slot": "Trưa"}
 	b["coupon"] = "QA10"
+	beforeOrder, err := a.DB.Read(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	attachQuote(beforeOrder, b)
 	v, e := a.DB.Update(ctx, true, func(s State, _ pgx.Tx) (any, error) { return placeOrder(s, b) })
 	if e != nil {
 		t.Fatal(e)

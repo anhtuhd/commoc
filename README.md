@@ -19,6 +19,13 @@ PostgreSQL lưu mỗi sản phẩm/đơn/review thành một row trong bảng t�
 - `tests/go-api.mjs` kiểm thử HTTP localhost: auth, CSRF, đặt hàng, webhook ký giả lập, tra cứu, duyệt review, draft/publish, JSON-LD. Cần cấu hình QA trong `work/go/qa.env` và mật khẩu QA trong `work/go/qa-password`; không chạy trên production.
 - Build: `deploy/Dockerfile.go`, `deploy/Dockerfile.frontend`, `deploy/Dockerfile.bridge`. Docker build có dependency độc lập; node_modules local không được đóng gói.
 
+## Kiểm soát tồn kho, báo giá và hoàn tiền
+
+- Khi sửa sản phẩm, giữ nguyên `id` và gửi lại `productRevision` của bản mở từ `GET /api/store/admin`. Go kiểm tra trong giao dịch giữ khóa cửa hàng. Nếu dữ liệu đã thay đổi, tải lại sản phẩm, so sánh tồn mới rồi sửa lại. Khi tạo mới, bỏ trường phiên bản.
+- Mọi giỏ hàng phải gửi `quoteRevision` từ `POST /api/store/quote` khi tạo đơn. Khi nhận HTTP 409 với `code=quote_changed`, lấy lại báo giá và chờ khách xác nhận. Không tự đặt lại. Gửi lại yêu cầu đã thành công với cùng khóa và nội dung sẽ trả đơn đã tạo.
+- Chỉ chủ cửa hàng ghi nhận hoàn tiền sau khi kiểm tra chứng từ hoàn thực tế. Đơn phải đã thanh toán và đã hủy, đang được hủy hoặc đã hoàn tất. Điền `refundReason` và `refundReference`. Thao tác này chỉ ghi nhận kết quả, không chuyển tiền. Chỉ lần hủy đầu tiên trả tồn và lượt dùng mã. Đơn đã hoàn tiền không thể tiếp tục giao hay chuyển lại sang đã thu.
+- Không cần chuyển đổi dữ liệu cũ. Khi nâng cấp, tải lại các trang quản trị đang mở. Bản cũ thiếu phiên bản sản phẩm sẽ bị từ chối khi ghi lên sản phẩm hiện có.
+
 ## Cấu hình và triển khai
 
 Xem [runbook](docs/migration/runbook.md), [kế hoạch](tasks/plan.md), [checklist](tasks/todo.md). Docker Compose: `deploy/compose.yml` với `RELEASE` là commit triển khai. File env thực nằm tại `/opt/commoc/secrets/`, không trong Git. `.env.example` chỉ là mẫu.

@@ -10,8 +10,21 @@ func fixture() State {
 	return State{"brand": Object{"name": "Test", "bankName": "MB", "bankAccount": "123456", "bankHolder": "TEST", "bankBin": "970422"}, "shipping": Object{"enabled": true, "fee": 30000, "freeFrom": 500000}, "products": []Object{{"id": "com", "name": "Cốm", "unit": "gói", "stock": 2, "price": 100000, "active": true, "mode": "fixed"}}, "orders": []Object{}, "coupons": []Object{}}
 }
 func orderInput() Object {
-	return Object{"key": "unique-request-001", "payment": "bank", "items": []Object{{"id": "com", "quantity": 1}}, "customer": Object{"name": "Khách QA", "phone": "0900000000", "address": "Địa chỉ kiểm thử", "region": "hanoi"}}
+	b := Object{"key": "unique-request-001", "payment": "bank", "items": []Object{{"id": "com", "quantity": 1}}, "customer": Object{"name": "Khách QA", "phone": "0900000000", "address": "Địa chỉ kiểm thử", "region": "hanoi"}}
+	attachQuote(fixture(), b)
+	return b
 }
+
+func attachQuote(s State, b Object) {
+	qb := clean(b)
+	qb["region"] = obj(b["customer"])["region"]
+	q, err := quote(s, qb)
+	if err != nil {
+		panic(err)
+	}
+	b["quoteRevision"] = q["quoteRevision"]
+}
+
 func TestOrderIdempotencyAndExpiry(t *testing.T) {
 	s := fixture()
 	b := orderInput()
@@ -75,6 +88,7 @@ func TestOrderOptionsRequireCurrentQuoteAndRestoreStock(t *testing.T) {
 	p := list(s["products"])[0]
 	p["optionGroups"] = []Object{{"id": "size", "name": "Cỡ", "type": "single", "min": 1, "max": 1, "active": true, "choices": []Object{{"id": "large", "name": "Lớn", "priceDelta": 10000, "active": true}}}}
 	b := orderInput()
+	delete(b, "quoteRevision")
 	b["items"] = []Object{{"id": "com", "quantity": 1, "optionIds": []any{"large"}}}
 	if _, e := placeOrder(s, b); e == nil {
 		t.Fatal("missing quote revision accepted")
