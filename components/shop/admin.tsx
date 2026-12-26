@@ -1,4 +1,8 @@
 'use client';
+import { POS, Receipt } from './pos';
+import { Customers, Opening, Inventory, Production, Reports, Team } from './retail';
+import { roles, source, type RetailData } from '../../lib/shop/retail';
+import { ChartNoAxesCombined, ScanBarcode, Factory, Boxes } from 'lucide-react';
 import { useUnsavedChanges, discardDraft } from './unsaved';
 import { AdminTools } from '../diagnostics/admin-tools';
 import { AdminReviews } from './reviews';
@@ -50,6 +54,11 @@ import { api, money, errorMessage } from './context';
 import { statusLabels } from './checkout';
 const tabs = [
   ['overview', 'Tổng quan', LayoutDashboard],
+  ['pos', 'Bán tại quầy', ScanBarcode],
+  ['customers', 'Khách hàng', Users],
+  ['reports', 'Báo cáo', ChartNoAxesCombined],
+  ['inventory', 'Tồn kho', Boxes],
+  ['production', 'Sản xuất', Factory],
   ['brand', 'Thương hiệu', Leaf],
   ['products', 'Sản phẩm', Package],
   ['orders', 'Đơn hàng', ShoppingBag],
@@ -77,10 +86,11 @@ type AdminData = Pick<
   | 'audit'
   | 'admins'
   | 'events'
-> & {
-  products: (Product & { productRevision?: string })[];
-  orders: Omit<Order, 'key' | 'fingerprint'>[];
-};
+> &
+  RetailData & {
+    products: (Product & { productRevision?: string })[];
+    orders: Omit<Order, 'key' | 'fingerprint'>[];
+  };
 type AdminSession = Session & { setup?: boolean };
 type ContentItem = Collection | Campaign | Article | (Omit<Coupon, 'used'> & { used?: number });
 type Editor = {
@@ -397,20 +407,18 @@ const nextStatuses: Record<string, string[]> = {
   new: ['confirmed', 'cancelled'],
   confirmed: ['preparing', 'cancelled'],
   preparing: ['shipping', 'cancelled'],
-  shipping: ['completed'],
+  shipping: ['completed', 'delivery_failed'],
+  delivery_failed: ['shipping', 'cancelled'],
   completed: [],
   cancelled: [],
 };
 
-function OrderEditor({
-  o,
-  role,
-  save,
-}: {
-  o: Omit<Order, 'key' | 'fingerprint'>;
-  role: string;
-  save: (path: string, body: Record<string, string>) => Promise<void>;
-}) {
+function OrderEditor({ o, role, save }: { o: Omit<Order, 'key' | 'fingerprint'>; role: string; save: Save }) {
+  const [carrier, setCarrier] = useState(o.carrier || ''),
+    [tracking, setTracking] = useState(o.tracking || ''),
+    [actual, setActual] = useState(String(o.ops?.actualFee ?? '')),
+    [failure, setFailure] = useState(''),
+    [restock, setRestock] = useState('');
   const [status, setStatus] = useState(o.status);
   const [paymentStatus, setPayment] = useState(o.paymentStatus);
   const [note, setNote] = useState(o.note);
@@ -423,14 +431,26 @@ function OrderEditor({
   const refunded = o.paymentStatus === 'refunded';
   const recordingRefund = !refunded && paymentStatus === 'refunded';
   const cancelling = status === 'cancelled' && o.status !== 'cancelled';
-  const statuses = [o.status, ...(nextStatuses[o.status] || []).filter((s) => !refunded || s === 'cancelled')];
+  const counter = o.ops?.channel === 'counter';
+  const steps =
+    counter && ['new', 'confirmed', 'preparing'].includes(o.status)
+      ? ['completed', 'cancelled']
+      : nextStatuses[o.status] || [];
+  const statuses = [o.status, ...steps.filter((s) => !refunded || s === 'cancelled')];
   const canRefund = o.paymentStatus === 'paid' && (status === 'cancelled' || o.status === 'completed');
   const payments = [o.paymentStatus];
   if (!refunded && o.status !== 'cancelled') {
     if (o.paymentStatus === 'unpaid') payments.push('paid');
-    else if (!o.sepayTransactionId) payments.push('unpaid');
+    else if (
+      role === 'owner' &&
+      !o.sepayTransactionId &&
+      !counter &&
+      o.status !== 'delivery_failed' &&
+      status !== 'delivery_failed'
+    )
+      payments.push('unpaid');
   }
-  if (canRefund) payments.push('refunded');
+  if (canRefund && role === 'owner') payments.push('refunded');
 
   async function update() {
     if (lock.current) return;
@@ -438,10 +458,16 @@ function OrderEditor({
       setError('Nhập lý do và mã tham chiếu của chứng từ hoàn tiền.');
       return;
     }
+    if (cancelling && o.status === 'delivery_failed' && !restock) {
+      setError('Cần xác nhận cách xử lý hàng hoàn.');
+      return;
+    }
     const question = recordingRefund
       ? 'Bạn đã hoàn tiền cho khách và kiểm tra chứng từ? Hệ thống chỉ ghi nhận việc hoàn tiền.'
       : cancelling
-        ? 'Hủy đơn và trả lại tồn kho? Hệ thống không tự hoàn tiền.'
+        ? restock === 'no'
+          ? 'Hủy đơn mà không nhập lại kho? Hệ thống không tự hoàn tiền.'
+          : 'Hủy đơn và trả lại tồn kho? Hệ thống không tự hoàn tiền.'
         : '';
     if (question && !confirm(question)) return;
     lock.current = true;
@@ -454,6 +480,11 @@ function OrderEditor({
         status,
         paymentStatus,
         note,
+        carrier,
+        tracking,
+        failureReason: failure,
+        ...(restock ? { restock: restock === 'yes' } : {}),
+        ...(actual !== '' && role !== 'staff' ? { actualFee: Number(actual) } : {}),
         ...(recordingRefund ? { refundReason: reason.trim(), refundReference: reference.trim() } : {}),
       });
       setSaved(true);
@@ -500,17 +531,27 @@ function OrderEditor({
           </p>
         ))}
         <p>
-          Giao hàng {money(o.shipping)} · Giảm {money(o.discount)} · {o.payment === 'cod' ? 'COD' : 'Chuyển khoản'}
+          Giao hàng {money(o.shipping)} · Giảm {money(o.discount)} ·{' '}
+          {o.payment === 'cod' ? 'COD' : o.payment === 'cash' ? 'Tiền mặt' : 'Chuyển khoản'}
         </p>
+        <p>
+          {source(o)} {o.ops?.operator && ' · ' + o.ops.operator} {o.ops?.ready && ' · Đã chuẩn bị xong'}
+        </p>
+        {o.ops?.failures?.map((f, n) => (
+          <p key={n}>
+            Lần {n + 1} · {new Date(f.at).toLocaleString('vi-VN')} · {f.reason}
+          </p>
+        ))}
+        {o.ops?.restocked != null && <p>{o.ops.restocked ? 'Đã nhập lại kho' : 'Không nhập lại hàng hoàn'}</p>}
         <div className="form-grid">
           <label>
             Trạng thái đơn
             <select
               value={status}
-              disabled={pending || statuses.length === 1}
+              disabled={pending || role === 'accountant' || statuses.length === 1}
               onChange={(e) => {
                 setStatus(e.target.value);
-                if (recordingRefund) setPayment(o.paymentStatus);
+                if (recordingRefund || e.target.value === 'delivery_failed') setPayment(o.paymentStatus);
                 setError('');
                 setSaved(false);
               }}
@@ -526,7 +567,7 @@ function OrderEditor({
             Thanh toán
             <select
               value={paymentStatus}
-              disabled={pending || role !== 'owner' || payments.length === 1}
+              disabled={pending || !['accountant', 'owner'].includes(role) || payments.length === 1}
               onChange={(e) => {
                 setPayment(e.target.value);
                 setError('');
@@ -540,6 +581,40 @@ function OrderEditor({
               ))}
             </select>
           </label>
+          {!counter && role !== 'accountant' && (
+            <>
+              <label>
+                Đơn vị vận chuyển
+                <input maxLength={100} value={carrier} onChange={(e) => setCarrier(e.target.value)} />
+              </label>
+              <label>
+                Mã vận đơn
+                <input maxLength={100} value={tracking} onChange={(e) => setTracking(e.target.value)} />
+              </label>
+            </>
+          )}
+          {!counter && role !== 'staff' && (
+            <label>
+              Phí giao thực tế (đồng)
+              <input type="number" min={0} max={10000000} value={actual} onChange={(e) => setActual(e.target.value)} />
+            </label>
+          )}
+          {status === 'delivery_failed' && o.status === 'shipping' && (
+            <label>
+              Lý do giao thất bại
+              <input value={failure} maxLength={500} onChange={(e) => setFailure(e.target.value)} />
+            </label>
+          )}
+          {cancelling && o.status === 'delivery_failed' && (
+            <label>
+              Hàng hoàn
+              <select value={restock} onChange={(e) => setRestock(e.target.value)}>
+                <option value="">Chọn cách xử lý</option>
+                <option value="yes">Đã nhận hàng, nhập lại kho</option>
+                <option value="no">Không thể bán lại, không nhập kho</option>
+              </select>
+            </label>
+          )}
           {recordingRefund && (
             <>
               <p className="wide notice">
@@ -576,8 +651,8 @@ function OrderEditor({
           <label className="wide">
             Ghi chú nội bộ
             <textarea
-              value={note}
-              disabled={pending}
+              value={note || ''}
+              disabled={pending || role === 'accountant'}
               onChange={(e) => {
                 setNote(e.target.value);
                 setSaved(false);
@@ -589,6 +664,10 @@ function OrderEditor({
           {pending ? 'Đang cập nhật…' : 'Cập nhật đơn'}
         </button>
         {saved && <p role="status">Đã lưu thay đổi.</p>}
+        <details>
+          <summary>Phiếu bán hàng</summary>
+          <Receipt order={o} />
+        </details>
         {error && (
           <p role="alert" className="error">
             {error}
@@ -685,7 +764,7 @@ function download(name: string, data: unknown) {
 export function Admin() {
   const [session, setSession] = useState<AdminSession | null>(null),
     [data, setData] = useState<AdminData | null>(null),
-    [tab, selectTab] = useState<Tab>('overview'),
+    [requested, selectTab] = useState<Tab>('overview'),
     [edit, setEdit] = useState<Editor | null>(null),
     [brand, setBrand] = useState<Partial<Brand> | null>(null),
     [message, setMessage] = useState(''),
@@ -698,7 +777,7 @@ export function Admin() {
   const dirty = !!brand && JSON.stringify(brand) !== baseline;
   useUnsavedChanges(dirty);
   function setTab(next: Tab) {
-    if (next === tab) return;
+    if (next === requested) return;
     selectTab(next);
     setSearch('');
     setError('');
@@ -738,7 +817,14 @@ export function Admin() {
         .then((d) => {
           if (!controller.signal.aborted) setData(d);
         })
-        .catch(() => {});
+        .catch((e: unknown) => {
+          if (!controller.signal.aborted && (e as { code?: string }).code === 'session_expired') {
+            setSession(null);
+            setData(null);
+            setEdit(null);
+            setBrand(null);
+          }
+        });
     }, 30000);
     return () => {
       controller.abort();
@@ -825,11 +911,44 @@ export function Admin() {
       </main>
     );
   const role = session.role;
+  const vps = process.env.NEXT_PUBLIC_RUNTIME === 'vps';
+  const rights: Record<string, string[]> = {
+    manager: [
+      'overview',
+      'pos',
+      'customers',
+      'reports',
+      'inventory',
+      'production',
+      'orders',
+      'products',
+      'inquiries',
+      'shipping',
+      'reviews',
+      'collections',
+      'campaigns',
+      'articles',
+      'coupons',
+    ],
+    staff: ['orders', 'inquiries', 'customers', 'pos'],
+    production: ['production'],
+    warehouse: ['inventory'],
+    accountant: ['reports', 'orders'],
+    marketing: ['campaigns', 'articles', 'collections', 'coupons'],
+    editor: ['products', 'collections', 'campaigns', 'articles'],
+  };
   const allowed = tabs.filter(([key]) =>
-    session.role === 'owner' || session.role === 'staff'
-      ? session.role === 'owner' || ['overview', 'orders', 'inquiries'].includes(key)
-      : ['overview', 'products', 'collections', 'campaigns', 'articles'].includes(key),
+    vps
+      ? role === 'owner' || rights[role]?.includes(key)
+      : !['customers', 'pos', 'reports', 'inventory', 'production'].includes(key) &&
+        (role === 'owner' ||
+          (role === 'staff'
+            ? ['overview', 'orders', 'inquiries']
+            : ['overview', 'products', 'collections', 'campaigns', 'articles']
+          ).includes(key)),
   );
+  const tab = allowed.find(([k]) => k === requested)?.[0] || allowed[0]?.[0];
+  const props = { data, busy, run: (path: string, body: unknown) => void action(() => save(path, body)) };
   const current = allowed.find(([k]) => k === tab);
   const rows = (data.products || []).filter((p) => p.name.toLowerCase().includes(search.toLowerCase()));
   return (
@@ -855,9 +974,7 @@ export function Admin() {
         </nav>
         <div className="admin-user">
           <strong>{session.user.name}</strong>
-          <small>
-            {session.role === 'owner' ? 'Chủ cửa hàng' : session.role === 'staff' ? 'Nhân viên' : 'Biên tập viên'}
-          </small>
+          <small>{roles[role]}</small>
           {process.env.NEXT_PUBLIC_RUNTIME === 'vps' ? (
             <form method="post" action="/api/auth/logout">
               <button>
@@ -892,6 +1009,11 @@ export function Admin() {
           </div>
         )}
         {['overview', 'orders'].includes(tab) && <OrderAlerts orders={data.orders} />}
+        {tab === 'pos' && <POS data={data} reload={async () => setData(await api<AdminData>('admin'))} />}
+        {tab === 'customers' && <Customers {...props} />}
+        {tab === 'reports' && <Reports {...props} />}
+        {tab === 'inventory' && <Inventory {...props} />}
+        {tab === 'production' && <Production {...props} />}
         {tab === 'payments' && <PaymentSettings />}
         {tab === 'overview' && (
           <>
@@ -920,7 +1042,7 @@ export function Admin() {
                 ['Đơn hàng', data.orders.length, 'Tất cả đơn đã ghi nhận'],
                 ['Chờ xác nhận', data.orders.filter((o) => o.status === 'new').length, 'Cần bạn chăm sóc'],
                 [
-                  'Doanh thu đã trả',
+                  'Đã thu tiền',
                   money(data.orders.filter((o) => o.paymentStatus === 'paid').reduce((n: number, o) => n + o.total, 0)),
                   'Không gồm đơn đã hoàn tiền',
                 ],
@@ -933,6 +1055,7 @@ export function Admin() {
                 </div>
               ))}
             </div>
+            {vps && role === 'owner' && <Opening {...props} go={setTab} />}
             <div className="panel">
               <h2>Chuẩn bị thương hiệu của bạn</h2>
               <div className="launch-checklist">
@@ -952,7 +1075,9 @@ export function Admin() {
             <div className="panel">
               <h2>Đơn hàng gần đây</h2>
               {data.orders.length ? (
-                data.orders.slice(0, 4).map((o) => <OrderEditor key={o.id} o={o} role={role} save={save} />)
+                data.orders
+                  .slice(0, 4)
+                  .map((o) => <OrderEditor key={o.id + o.status + o.paymentStatus} o={o} role={role} save={save} />)
               ) : (
                 <p className="muted">Chưa có đơn hàng. Khi khách đặt hàng, đơn sẽ xuất hiện tại đây.</p>
               )}
@@ -1288,12 +1413,17 @@ export function Admin() {
         {tab === 'diagnostics' && <AdminTools />}
         {tab === 'team' && (
           <>
-            {process.env.NEXT_PUBLIC_RUNTIME === 'vps' && <ZaloSettings />}
+            {vps && (
+              <>
+                <ZaloSettings />
+                <Team {...props} />
+              </>
+            )}
             <div className="panel">
               <h2>Nhân sự cửa hàng</h2>
               <p>
                 {process.env.NEXT_PUBLIC_RUNTIME === 'vps'
-                  ? 'Bản VPS hiện sử dụng một tài khoản chủ cửa hàng. Tài khoản Sites không dùng để đăng nhập VPS.'
+                  ? 'Chủ cửa hàng quản lý tài khoản riêng cho từng nhân viên. Thay đổi quyền sẽ thu hồi phiên cũ.'
                   : 'Người được cấp quyền phải đăng nhập website để lấy mã tài khoản của riêng website này. Quyền truy cập bản riêng tư vẫn do Sites quản lý.'}
               </p>
               {data.admins.map((a) => (

@@ -1,0 +1,409 @@
+'use client';
+import { useState, useRef } from 'react';
+import type { Brand, ShopState } from '../../lib/shop/types';
+import { channels, customers, type RetailData, type Sale } from '../../lib/shop/retail';
+import { itemPrice, type CartItem } from '../../lib/shop/product-options';
+import { api, money, errorMessage } from './context';
+import { statusLabels, useDelivery } from './checkout';
+import { bankQr } from '../../lib/shop/payment';
+
+type Props = { data: RetailData & { brand: Brand; shipping: ShopState['shipping'] }; reload: () => Promise<void> };
+type Price = Pick<Sale, 'subtotal' | 'total' | 'discount' | 'shipping' | 'items'> & { quoteRevision: string };
+export function Receipt({ order: o }: { order: Sale }) {
+  const qr = bankQr(o);
+  return (
+    <div className="receipt">
+      <h2>
+        {o.brand.name} · {o.number}
+      </h2>
+      <p>
+        {new Date(o.createdAt).toLocaleString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh' })} · {o.customer.name} ·{' '}
+        {o.customer.phone}
+      </p>
+      {o.items.map((i, n) => (
+        <p key={n}>
+          {i.quantity} × {i.name} {i.options?.map((x) => x.name).join(', ')} · {money(i.price * i.quantity)} {i.note}
+        </p>
+      ))}
+      <p>
+        Tiền hàng {money(o.subtotal)} · Giao {money(o.shipping)} · Giảm {money(o.discount)}
+      </p>
+      <strong>
+        Tổng {money(o.total)} · {statusLabels[o.paymentStatus]}
+      </strong>
+      {o.payment === 'bank' && o.paymentStatus === 'unpaid' && o.status !== 'cancelled' && (
+        <p>
+          {o.brand.bankName} · {o.brand.bankAccount} · {o.brand.bankHolder} · Nội dung {o.paymentCode}{' '}
+          {qr && (
+            <a className="text-link" href={qr} target="_blank" rel="noreferrer">
+              Mở VietQR
+            </a>
+          )}
+        </p>
+      )}
+      <p>
+        <button
+          type="button"
+          className="button outline small"
+          onClick={(e) => {
+            const el = e.currentTarget.closest('.receipt');
+            el?.classList.add('receipt-print');
+            window.print();
+            el?.classList.remove('receipt-print');
+          }}
+        >
+          In phiếu bán hàng
+        </button>
+      </p>
+    </div>
+  );
+}
+export function POS({ data, reload }: Props) {
+  const [items, setItems] = useState<CartItem[]>([]);
+  const [channel, setChannel] = useState('counter'),
+    [payment, setPayment] = useState('cash');
+  const [customer, setCustomer] = useState({ name: '', phone: '', address: '', note: '' });
+  const [query, setQuery] = useState(''),
+    [lookup, setLookup] = useState('');
+  const [pending, setPending] = useState(false),
+    [error, setError] = useState('');
+  const [quote, setQuote] = useState<Price>(),
+    [receipt, setReceipt] = useState<Sale>();
+  const key = useRef(''),
+    lock = useRef(false);
+  const counter = channel === 'counter';
+  const scheduled = !counter && !!data.shipping.scheduleEnabled;
+  const { options, deliveryError, loadDelivery, deliveryLoading } = useDelivery(scheduled);
+  const matches = lookup
+    ? customers(data.orders)
+        .filter((c) => (c.name + ' ' + c.phone).toLowerCase().includes(lookup.toLowerCase()))
+        .slice(0, 6)
+    : [];
+  function change(index: number, patch: Partial<CartItem>) {
+    setItems(items.map((item, n) => (n === index ? { ...item, ...patch } : item)));
+  }
+  async function submit(f: FormData) {
+    if (lock.current) return;
+    lock.current = true;
+    setPending(true);
+    setError('');
+    const payload = {
+      customer,
+      channel,
+      payment,
+      items,
+      delivery: scheduled ? options.find((d) => d.date + ' ' + d.slot === f.get('delivery')) : undefined,
+      coupon: f.get('coupon'),
+      manualDiscount: Number(f.get('discount')),
+      fee: counter ? 0 : Number(f.get('fee')),
+    };
+    try {
+      if (!quote) {
+        setQuote(await api<Price>('pos-quote', payload));
+        return;
+      }
+      key.current ||= crypto.randomUUID();
+      const sale = await api<Sale>('pos-order', { ...payload, key: key.current, quoteRevision: quote.quoteRevision });
+      setReceipt(sale);
+      await reload().catch(() => setError('Đã tạo đơn. Hãy tải lại trước khi bán tiếp để cập nhật tồn kho.'));
+    } catch (e) {
+      setError(errorMessage(e));
+      if ((e as { code?: string }).code === 'quote_changed') setQuote(undefined);
+    } finally {
+      lock.current = false;
+      setPending(false);
+    }
+  }
+  if (receipt)
+    return (
+      <section className="panel stack">
+        <h2>Đã tạo đơn</h2>
+        <Receipt order={data.orders.find((o) => o.id === receipt.id) || receipt} />
+        {error ? (
+          <p role="alert">{error}</p>
+        ) : (
+          <button
+            className="button small"
+            disabled={pending}
+            onClick={() => {
+              key.current = '';
+              setReceipt(undefined);
+              setItems([]);
+              setQuote(undefined);
+              setCustomer({ name: '', address: '', phone: '', note: '' });
+              setLookup('');
+              setQuery('');
+              setPayment('cash');
+              setChannel('counter');
+            }}
+          >
+            Bán đơn tiếp theo
+          </button>
+        )}
+      </section>
+    );
+  return (
+    <form
+      className="retail"
+      onChange={() => setQuote(undefined)}
+      onSubmit={(e) => {
+        e.preventDefault();
+        void submit(new FormData(e.currentTarget));
+      }}
+    >
+      <fieldset className="editor-fields" disabled={pending}>
+        <div className="retail-grid">
+          <section className="panel stack">
+            <h2>Khách hàng</h2>
+            <label>
+              Tìm khách cũ
+              <input
+                type="search"
+                placeholder="Tên hoặc số điện thoại"
+                value={lookup}
+                onChange={(e) => setLookup(e.target.value)}
+              />
+            </label>
+            {matches.map((c) => (
+              <button
+                className="text-link"
+                type="button"
+                key={c.phone}
+                onClick={() => {
+                  setCustomer({ name: c.name, phone: c.phone, address: c.addresses[0] || '', note: '' });
+                  setLookup('');
+                  setQuote(undefined);
+                }}
+              >
+                {c.name} · {c.phone}
+              </button>
+            ))}
+            <label>
+              Kênh bán
+              <select
+                value={channel}
+                onChange={(e) => {
+                  setChannel(e.target.value);
+                  setPayment(e.target.value === 'counter' ? 'cash' : 'cod');
+                }}
+              >
+                {Object.entries(channels).map(([k, v]) => (
+                  <option key={k} value={k}>
+                    {v}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label>
+              Tên khách
+              <input
+                required
+                minLength={2}
+                maxLength={100}
+                value={customer.name}
+                onChange={(e) => setCustomer({ ...customer, name: e.target.value })}
+              />
+            </label>
+            <label>
+              Điện thoại khách
+              <input
+                type="tel"
+                required
+                pattern="0[0-9]{9}"
+                value={customer.phone}
+                onChange={(e) => setCustomer({ ...customer, phone: e.target.value })}
+              />
+            </label>
+            {!counter && (
+              <>
+                <label>
+                  Địa chỉ giao tại Hà Nội
+                  <input
+                    required
+                    minLength={8}
+                    maxLength={300}
+                    value={customer.address}
+                    onChange={(e) => setCustomer({ ...customer, address: e.target.value })}
+                  />
+                </label>
+                <label>
+                  Phí giao thu khách
+                  <input name="fee" type="number" required min={0} max={10000000} defaultValue={data.shipping.fee} />
+                </label>
+              </>
+            )}
+            {scheduled && (
+              <label>
+                Khung giao
+                <select name="delivery" required>
+                  <option value="">Chọn khung giờ</option>
+                  {options.map((d) => (
+                    <option key={d.date + d.slot}>{d.date + ' ' + d.slot}</option>
+                  ))}
+                </select>
+                {deliveryError && (
+                  <button type="button" onClick={loadDelivery}>
+                    {deliveryError} · Thử lại
+                  </button>
+                )}
+              </label>
+            )}
+            <label>
+              Ghi chú đơn
+              <textarea
+                maxLength={1000}
+                value={customer.note}
+                onChange={(e) => setCustomer({ ...customer, note: e.target.value })}
+              />
+            </label>
+          </section>
+          <section className="panel stack">
+            <h2>Chọn món</h2>
+            <label>
+              Tìm sản phẩm
+              <input
+                type="search"
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
+                placeholder="Tên hoặc SKU"
+              />
+            </label>
+            <div className="retail-picks">
+              {data.products
+                .filter(
+                  (p) =>
+                    p.active &&
+                    p.mode === 'fixed' &&
+                    (p.name + ' ' + p.sku).toLowerCase().includes(query.toLowerCase()),
+                )
+                .map((p) => (
+                  <button
+                    type="button"
+                    key={p.id}
+                    disabled={!p.stock}
+                    onClick={() => {
+                      setItems([...items, { id: p.id, quantity: 1 }]);
+                      setQuote(undefined);
+                    }}
+                  >
+                    + {p.name} · {money(p.price)} · Còn {p.stock}
+                  </button>
+                ))}
+            </div>
+            {items.map((i, n) => {
+              const p = data.products.find((x) => x.id === i.id);
+              const ids = i.optionIds || [];
+              return (
+                <div key={n} className="stack">
+                  <div className="retail-row">
+                    <b>
+                      {p?.name || 'Món đã gỡ'} · {money(itemPrice(p, i) * i.quantity)}
+                    </b>
+                    <input
+                      type="number"
+                      required
+                      min={1}
+                      max={99}
+                      value={i.quantity}
+                      aria-label="Số lượng"
+                      onChange={(e) => change(n, { quantity: Number(e.target.value) })}
+                    />
+                    <button
+                      type="button"
+                      className="text-link"
+                      onClick={() => {
+                        setItems(items.filter((_, index) => index !== n));
+                        setQuote(undefined);
+                      }}
+                    >
+                      Bỏ
+                    </button>
+                  </div>
+                  {p?.optionGroups
+                    ?.filter((g) => g.active)
+                    .map((g) => (
+                      <fieldset key={g.id}>
+                        <legend>
+                          {g.name} · Chọn {g.min}–{g.max}
+                        </legend>
+                        {g.choices
+                          .filter((c) => c.active)
+                          .map((c) => (
+                            <label key={c.id} className="option-choice">
+                              <input
+                                type="checkbox"
+                                checked={ids.includes(c.id)}
+                                onChange={(e) => {
+                                  const rest = ids.filter(
+                                    (x) => x !== c.id && (g.max !== 1 || !g.choices.some((a) => a.id === x)),
+                                  );
+                                  change(n, { optionIds: e.target.checked ? [...rest, c.id] : rest });
+                                }}
+                              />
+                              {c.name} · {money(c.priceDelta)}
+                            </label>
+                          ))}
+                      </fieldset>
+                    ))}
+                  {p?.noteEnabled && (
+                    <label>
+                      Ghi chú món
+                      <input
+                        maxLength={500}
+                        value={i.note || ''}
+                        onChange={(e) => change(n, { note: e.target.value })}
+                      />
+                    </label>
+                  )}
+                </div>
+              );
+            })}
+            <label>
+              Mã ưu đãi
+              <input name="coupon" />
+            </label>
+            <label>
+              Giảm thêm (đồng)
+              <input type="number" name="discount" min={0} required defaultValue={0} />
+            </label>
+            <label>
+              Hình thức thanh toán
+              <select value={payment} onChange={(e) => setPayment(e.target.value)}>
+                {counter ? (
+                  <option value="cash">Đã thu tiền mặt tại quầy</option>
+                ) : (
+                  <option value="cod">Thu khi giao (COD)</option>
+                )}
+                {data.brand.bankAccount && data.brand.bankHolder && data.brand.bankName && (
+                  <option value="bank">Chuyển khoản chờ đối soát</option>
+                )}
+              </select>
+            </label>
+            {quote && (
+              <div className="notice">
+                <p>
+                  Tiền hàng {money(quote.subtotal)} · Phí giao {money(quote.shipping)} · Giảm {money(quote.discount)}
+                </p>
+                <strong>Phải thu {money(quote.total)}</strong>
+              </div>
+            )}
+            {error && (
+              <p className="error" role="alert">
+                {error}
+              </p>
+            )}
+            <button className="button" disabled={!items.length || pending || deliveryLoading}>
+              {pending
+                ? 'Đang xử lý…'
+                : !quote
+                  ? 'Kiểm tra tổng tiền'
+                  : payment === 'cash'
+                    ? 'Xác nhận đã thu tiền và tạo đơn'
+                    : 'Xác nhận tạo đơn'}
+            </button>
+          </section>
+        </div>
+      </fieldset>
+    </form>
+  );
+}

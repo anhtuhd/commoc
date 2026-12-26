@@ -14,7 +14,7 @@ import { useShop, money, api, errorMessage, track } from './context';
 type Quote = Pick<Order, 'items' | 'subtotal' | 'shipping' | 'discount' | 'total'> & { quoteRevision: string };
 type Delivery = NonNullable<Order['delivery']>;
 
-function useDelivery(enabled: boolean) {
+export function useDelivery(enabled: boolean) {
   const [attempt, retry] = useState(0);
   const [result, setResult] = useState<{ attempt: number; options: Delivery[]; error: string }>();
   useEffect(() => {
@@ -575,6 +575,7 @@ export const statusLabels: Record<string, string> = {
   confirmed: 'Đã xác nhận',
   preparing: 'Đang chuẩn bị',
   shipping: 'Đang giao',
+  delivery_failed: 'Giao chưa thành công',
   completed: 'Hoàn tất',
   cancelled: 'Đã hủy',
   unpaid: 'Chưa thanh toán',
@@ -665,6 +666,11 @@ export function TrackOrder() {
           <p>
             <span className="badge">{statusLabels[order.status]}</span> · {statusLabels[order.paymentStatus]}
           </p>
+          {(order.carrier || order.tracking) && (
+            <p>
+              Vận chuyển · {order.carrier} {order.tracking}
+            </p>
+          )}
           {order.items.map((i, index) => (
             <p key={index}>
               {i.quantity} × {i.name}

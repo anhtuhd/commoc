@@ -1,0 +1,102 @@
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { randomUUID } from 'node:crypto';
+const base = process.env.QA_URL;
+if (base !== 'http://127.0.0.1:3401') throw Error('Disposable QA only');
+async function login(username, password) {
+  const r = await fetch(base + '/api/auth/login', {
+    method: 'POST',
+    headers: { origin: base },
+    body: new URLSearchParams({ username, password }),
+    redirect: 'manual',
+  });
+  const cookie = r.headers.get('set-cookie')?.split(';')[0];
+  assert.ok(cookie?.startsWith('__Host-commo_session='));
+  return async (path, data, status = 200) => {
+    const response = await fetch(base + '/api/store/' + path, {
+      method: data ? 'POST' : 'GET',
+      headers: { cookie, origin: base, 'content-type': 'application/json' },
+      body: data ? JSON.stringify(data) : undefined,
+    });
+    assert.equal(response.status, status, path);
+    return status === 403 ? null : response.json();
+  };
+}
+const owner = await login(process.env.ADMIN_USER, readFileSync('work/go/qa-password', 'utf8'));
+const accounts = {};
+const password = randomUUID();
+for (const role of ['staff', 'accountant', 'manager', 'production', 'marketing', 'warehouse']) {
+  const name = 'qa-' + role;
+  await owner('team', { name, role, login: name, password, active: true });
+  const call = (accounts[role] = await login(name, password));
+  assert.equal((await call('session')).role, role);
+  await call('sales-mode', { mode: 'open' }, 400);
+  await call('team', { name: 'test' }, 400);
+  await call('backup', undefined, 403);
+  assert.equal((await call('admin')).team.length, 0);
+}
+const { staff, manager, production, accountant, warehouse, marketing } = accounts;
+assert.ok(!JSON.stringify(await owner('backup')).includes('credential'));
+assert.equal((await marketing('admin')).orders.length, 0);
+const product = async () => (await owner('admin')).products.find((p) => p.id === 'com-tuoi');
+const p = await product();
+await owner('cost', { ...p, amount: 43210 });
+await owner('sales-mode', { mode: 'paused' });
+const order = {
+  key: randomUUID(),
+  customer: { name: 'Khách POS', phone: '0987000021', address: '12 Hà Nội' },
+  channel: 'counter',
+  manualDiscount: 3500,
+  fee: 0,
+  payment: 'cash',
+  items: [{ id: p.id, quantity: 1 }],
+};
+await owner('quote', { items: order.items, region: 'hanoi' }, 400);
+await marketing('pos-quote', order, 400);
+const q = await staff('pos-quote', order);
+assert.equal(q.total, p.price - 3500);
+order.quoteRevision = q.quoteRevision;
+const [a, b] = await Promise.all([staff('pos-order', order), staff('pos-order', order)]);
+assert.equal(a.id, b.id);
+assert.equal((await product()).stock, p.stock - 1);
+assert.equal(a.paymentStatus, 'paid');
+await warehouse('stock', { ...p, amount: p.stock }, 400);
+assert.ok(!JSON.stringify(await staff('admin')).includes('43210'));
+await staff('crm', { phone: order.customer.phone, consent: true, note: 'QA private' });
+assert.equal((await manager('admin')).crm[order.customer.phone].note, 'QA private');
+assert.ok(!JSON.stringify(await owner('public')).includes('QA private'));
+assert.ok(!JSON.stringify(await owner('public')).includes('43210'));
+await owner('sales-mode', { mode: 'open' });
+assert.equal((await owner('public')).salesMode, 'open');
+await owner('sales-mode', { mode: 'trial' });
+Object.assign(order, { channel: 'facebook', fee: 40000, payment: 'cod', key: randomUUID() });
+order.quoteRevision = (await staff('pos-quote', order)).quoteRevision;
+const o = await staff('pos-order', order);
+const patch = { id: o.id, status: 'confirmed', paymentStatus: 'unpaid' };
+await staff('order', patch);
+const kitchen = await production('admin');
+assert.ok(!JSON.stringify(kitchen).includes(order.customer.phone));
+assert.ok(kitchen.orders.some((i) => i.id === o.id));
+await production('prepare', patch);
+await production('prepare', { ...patch, status: 'preparing' });
+await staff('order', { ...patch, status: 'shipping', tracking: 'QA123' });
+await staff('order', { ...patch, status: 'delivery_failed', failureReason: 'QA reason' });
+const track = await owner('track-order', { number: o.number, phone: order.customer.phone });
+assert.equal(track.tracking, 'QA123');
+assert.ok(!JSON.stringify(track).includes('QA reason'));
+await staff('order', { ...patch, status: 'shipping' });
+await staff('order', { ...patch, status: 'completed', paymentStatus: 'paid' }, 400);
+await staff('order', { ...patch, status: 'completed' });
+await accountant('order', { ...patch, status: 'completed', paymentStatus: 'paid', actualFee: 35000 });
+const done = (await owner('admin')).orders.find((x) => x.id === o.id);
+assert.equal(done.ops.actualFee, 35000);
+assert.equal(done.ops.cost, 43210);
+assert.equal(done.ops.ready, true);
+const member = (await owner('admin')).team.find((x) => x.role === 'staff');
+await owner('team', { ...member, active: false });
+await staff('admin', undefined, 403);
+assert.equal((await staff('session')).role, null);
+assert.ok((await owner('admin')).audit.some((row) => row.actor === 'qa-staff' && row.action.includes(o.number)));
+console.log(
+  'PASS six roles, session revocation, mode switch, POS contention, CRM, cost privacy, production, failed delivery, retry, reconciliation, audit',
+);

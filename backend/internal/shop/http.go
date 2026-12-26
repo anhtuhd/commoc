@@ -297,7 +297,9 @@ func (a *App) storeGet(w http.ResponseWriter, r *http.Request, path string) {
 	case "admin":
 		v := adminView(s, role(s, user))
 		if role(s, user) == "owner" {
-			v["readiness"] = Object{"webhook": len(a.SePaySecret) >= 32, "live": a.Mode == "live", "auto": a.AutoMatch, "sepay": yes(obj(s["payments"])["enabled"]), "zalo": obj(s["zaloStatus"])["state"], "notifications": yes(obj(s["notifications"])["enabled"])}
+			config, brand := obj(s["payments"]), obj(s["brand"])
+			configured := yes(config["enabled"]) && str(brand["bankAccount"]) != "" && config["accountNumber"] == brand["bankAccount"] && config["bankBin"] == brand["bankBin"]
+			v["readiness"] = Object{"webhook": len(a.SePaySecret) >= 32, "live": a.Mode == "live", "auto": a.AutoMatch, "sepay": configured, "zalo": obj(s["zaloStatus"])["state"], "notifications": yes(obj(s["notifications"])["enabled"])}
 		}
 		jsonReply(w, v, 200)
 	case "notifications":
@@ -324,7 +326,7 @@ func (a *App) storeGet(w http.ResponseWriter, r *http.Request, path string) {
 			http.Error(w, "Forbidden", 403)
 			return
 		}
-		jsonReply(w, Object{"version": 1, "exportedAt": nowISO(), "state": clean(s, "team")}, 200)
+		jsonReply(w, Object{"version": 1, "exportedAt": nowISO(), "state": clean(s, "team", "zaloStatus")}, 200)
 	default:
 		http.NotFound(w, r)
 	}

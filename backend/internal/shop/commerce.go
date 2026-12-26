@@ -82,6 +82,9 @@ func quoteCart(s State, b Object, pos bool) (Object, error) {
 		}
 		shipping = num(b["fee"])
 		discount += num(b["manualDiscount"])
+		if b["payment"] == "bank" && subtotal+shipping <= discount {
+			return nil, fail("Đơn chuyển khoản cần có số tiền phải thu lớn hơn 0.")
+		}
 	}
 	result := Object{"items": items, "subtotal": subtotal, "shipping": shipping, "discount": discount, "total": subtotal + shipping - discount, "coupon": code}
 	sum := sha256.Sum256(encoded(result))
@@ -368,9 +371,12 @@ func changeOrder(s State, b Object) error {
 		return fail("Không tìm thấy đơn.")
 	}
 	status, payment := str(b["status"]), str(b["paymentStatus"])
-	if obj(o["ops"])["channel"] == "counter" && status == "completed" && payment == "paid" && contains([]string{"new", "confirmed", "preparing"}, str(o["status"])) {
-		// Pickups need no shipping step.
-	} else if status != str(o["status"]) && !contains(transitions[str(o["status"])], status) {
+	counter := obj(o["ops"])["channel"] == "counter"
+	pickup := counter && status == "completed" && payment == "paid" && contains([]string{"new", "confirmed", "preparing"}, str(o["status"]))
+	if counter && contains([]string{"shipping", "delivery_failed"}, status) {
+		return fail("Đơn tại quầy không chuyển sang giao hàng.")
+	}
+	if !pickup && status != str(o["status"]) && !contains(transitions[str(o["status"])], status) {
 		return fail("Không thể chuyển trạng thái này.")
 	}
 	if !contains([]string{"unpaid", "paid", "refunded"}, payment) {
@@ -406,7 +412,7 @@ func changeOrder(s State, b Object) error {
 		return fail("Đơn đã hủy: cần đối soát riêng.")
 	}
 	ops := obj(o["ops"])
-	if previousPayment == "paid" && payment == "unpaid" && (previousStatus == "delivery_failed" || o["payment"] == "cash") {
+	if previousPayment == "paid" && payment == "unpaid" && (previousStatus == "delivery_failed" || status == "delivery_failed" || o["payment"] == "cash" || counter) {
 		return fail("Đơn đã thu tiền, cần ghi nhận hoàn tiền.")
 	}
 	if v, ok := b["actualFee"]; ok {
@@ -420,7 +426,11 @@ func changeOrder(s State, b Object) error {
 		if reason == "" || len([]rune(reason)) > 500 {
 			return fail("Cần ghi lý do giao thất bại.")
 		}
-		ops["failures"] = append(list(ops["failures"]), Object{"at": nowISO(), "reason": reason, "tracking": o["tracking"]})
+		tracking := o["tracking"]
+		if b["tracking"] != nil {
+			tracking = truncate(strings.TrimSpace(str(b["tracking"])), 100)
+		}
+		ops["failures"] = append(list(ops["failures"]), Object{"at": nowISO(), "reason": reason, "tracking": tracking})
 	}
 	if tracking, ok := b["tracking"]; ok {
 		o["tracking"] = truncate(strings.TrimSpace(str(tracking)), 100)

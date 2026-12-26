@@ -1,0 +1,147 @@
+import type { Order, Product } from './types';
+export type Sale = Omit<Order, 'key' | 'fingerprint'> & { ready?: boolean };
+export type Profile = { note: string; consent: boolean; updatedAt: string };
+export type Member = { name: string; login: string; role: string; active: boolean; id: string };
+export type RetailData = {
+  products: (Product & { productRevision?: string })[];
+  orders: Sale[];
+  team?: Member[];
+  costs?: Record<string, number>;
+  crm?: Record<string, Profile>;
+  readiness?: { webhook: boolean; live: boolean; auto: boolean; sepay: boolean; zalo?: string; notifications: boolean };
+  salesMode?: string;
+};
+export const roles: Record<string, string> = {
+  owner: 'Chủ cửa hàng',
+  manager: 'Quản lý',
+  staff: 'Bán hàng',
+  warehouse: 'Kho',
+  production: 'Sản xuất',
+  accountant: 'Kế toán',
+  marketing: 'Marketing',
+  editor: 'Biên tập viên',
+};
+export const channels: Record<string, string> = {
+  counter: 'Tại quầy',
+  phone: 'Điện thoại',
+  zalo: 'Zalo',
+  facebook: 'Facebook',
+  web: 'Website',
+};
+export const source = (o: Sale) =>
+  o.ops?.channel && o.ops.channel !== 'web'
+    ? channels[o.ops.channel]
+    : o.utm && o.utm !== 'direct'
+      ? 'Website · ' + o.utm
+      : 'Website';
+export function dayVN(iso: string = new Date().toISOString()) {
+  return new Date(Date.parse(iso) + 7 * 3600000).toISOString().slice(0, 10);
+}
+const shift = (day: string, n: number) => new Date(Date.parse(day) + 86400000 * n).toISOString().slice(0, 10);
+export function rangeVN(period: string, today = dayVN()): [string, string] {
+  const start =
+    period === 'month'
+      ? today.slice(0, 8) + '01'
+      : period === 'week'
+        ? shift(today, -((new Date(today).getUTCDay() + 6) % 7))
+        : today;
+  return [start, today];
+}
+export const earned = (o: Sale) => o.status === 'completed' && o.paymentStatus === 'paid';
+export function customers(orders: Sale[], today = dayVN()) {
+  const groups = new Map<string, Sale[]>();
+  for (const o of orders) {
+    const phone = o.customer.phone;
+    if (!groups.has(phone)) groups.set(phone, []);
+    groups.get(phone)!.push(o);
+  }
+  return Array.from(groups, ([phone, history]) => {
+    history.sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt));
+    const paid = history.filter(earned);
+    const count = paid.length,
+      spent = paid.reduce((n, o) => n + o.total, 0);
+    const addresses = Array.from(
+      new Set(
+        history
+          .filter((o) => o.customer.region !== 'counter')
+          .map((o) => o.customer.address)
+          .filter(Boolean),
+      ),
+    );
+    const last = count ? dayVN(paid[0].createdAt) : '';
+    const segments = [count > 1 ? 'Quay lại' : count ? 'Mới' : 'Chưa mua'];
+    if (count >= 5 || spent >= 2000000) segments.push('VIP');
+    if (last && last <= shift(today, -60)) segments.push('Lâu chưa mua');
+    const items = new Map<string, number>();
+    for (const o of paid) for (const i of o.items) items.set(i.name, (items.get(i.name) || 0) + i.quantity);
+    return {
+      phone,
+      name: history[0].customer.name,
+      addresses,
+      last,
+      spent,
+      count,
+      segments,
+      orders: history,
+      favorite: Array.from(items).sort((a, b) => b[1] - a[1])[0]?.[0] || '—',
+    };
+  });
+}
+export function margin(o: Sale) {
+  const x = o.ops;
+  if (!earned(o) || x?.cost == null || x.actualFee == null) return null;
+  return o.total - x.cost - x.actualFee;
+}
+export function report(orders: Sale[], catalog: Pick<Product, 'id' | 'name' | 'active'>[], from: string, to: string) {
+  const inRange = orders.filter((o) => {
+    const d = dayVN(o.createdAt);
+    return d >= from && d <= to;
+  });
+  const paid = inRange.filter(earned);
+  const prior = new Set(orders.filter((o) => earned(o) && dayVN(o.createdAt) < from).map((o) => o.customer.phone));
+  const buyers = new Set(paid.map((o) => o.customer.phone));
+  let returning = 0,
+    revenue = 0,
+    gross = 0,
+    missingCost = 0,
+    profit = 0,
+    unknown = 0;
+  for (const phone of buyers) if (prior.has(phone)) returning++;
+  const products = new Map(catalog.filter((p) => p.active).map((p) => [p.id, { name: p.name, quantity: 0, value: 0 }]));
+  const days = new Map<string, number>(),
+    sources = new Map<string, number>();
+  for (const o of paid) {
+    const day = dayVN(o.createdAt),
+      channel = source(o);
+    days.set(day, (days.get(day) || 0) + o.total);
+    sources.set(channel, (sources.get(channel) || 0) + o.total);
+    revenue += o.total;
+    if (o.ops?.cost == null) missingCost++;
+    else gross += o.total - o.shipping - o.ops.cost;
+    const net = margin(o);
+    if (net == null) unknown++;
+    else profit += net;
+    for (const i of o.items) {
+      const p = products.get(i.id) || { name: i.name, quantity: 0, value: 0 };
+      p.quantity += i.quantity;
+      p.value += i.price * i.quantity;
+      products.set(i.id, p);
+    }
+  }
+  return {
+    inRange,
+    count: paid.length,
+    revenue,
+    gross: missingCost ? null : gross,
+    profit: unknown ? null : profit,
+    unknown,
+    first: buyers.size - returning,
+    returning,
+    cancelled: inRange.filter((o) => o.status === 'cancelled').length,
+    refundAmount: inRange.reduce((n, o) => n + (o.paymentStatus === 'refunded' ? o.total : 0), 0),
+    refunds: inRange.filter((o) => o.paymentStatus === 'refunded').length,
+    products: [...products.values()].sort((a, b) => b.quantity - a.quantity),
+    days: [...days].sort(([a], [b]) => a.localeCompare(b)),
+    sources: [...sources].sort((a, b) => b[1] - a[1]),
+  };
+}

@@ -1,0 +1,462 @@
+'use client';
+import { useState } from 'react';
+import {
+  customers,
+  report,
+  rangeVN,
+  dayVN,
+  source,
+  roles,
+  margin,
+  earned,
+  type RetailData,
+  type Member,
+} from '../../lib/shop/retail';
+import type { Brand, ShopState } from '../../lib/shop/types';
+import { money } from './context';
+import { statusLabels } from './checkout';
+import './retail.css';
+
+type Props = { data: RetailData; run: (path: string, payload: unknown) => void; busy: boolean };
+export function Customers({ data, run, busy }: Props) {
+  const [query, setQuery] = useState(''),
+    [segment, setSegment] = useState('');
+  const rows = customers(data.orders).filter(
+    (c) =>
+      (!segment || c.segments.includes(segment)) &&
+      (c.name + ' ' + c.phone).toLowerCase().includes(query.trim().toLowerCase()),
+  );
+  return (
+    <div className="retail">
+      <section className="panel stack">
+        <div className="form-grid">
+          <label>
+            Tìm khách hàng
+            <input
+              type="search"
+              placeholder="Tên hoặc số điện thoại"
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+            />
+          </label>
+          <label>
+            Nhóm khách
+            <select value={segment} onChange={(e) => setSegment(e.target.value)}>
+              <option value="">Tất cả</option>
+              {['Mới', 'Quay lại', 'VIP', 'Lâu chưa mua', 'Chưa mua'].map((x) => (
+                <option key={x}>{x}</option>
+              ))}
+            </select>
+          </label>
+        </div>
+        <small>
+          {rows.length} khách · VIP từ 5 lần mua hoặc 2 triệu đồng. Lâu chưa mua từ 60 ngày. Chỉ tính đơn hoàn tất đã
+          thanh toán.
+        </small>
+      </section>
+      {rows.map((c) => {
+        const profile = data.crm?.[c.phone];
+        return (
+          <details className="panel" key={c.phone}>
+            <summary>
+              <strong>
+                {c.name} · {c.phone}
+              </strong>
+              　{c.count} lần · {money(c.spent)}　<span className="badge">{c.segments.join(' · ')}</span>
+            </summary>
+            <p>
+              Mua gần nhất {c.last || '—'} · Món thường mua {c.favorite}
+            </p>
+            {c.addresses.map((a) => (
+              <p key={a}>{a}</p>
+            ))}
+            <form
+              className="stack"
+              key={profile?.updatedAt}
+              onSubmit={(e) => {
+                e.preventDefault();
+                const f = new FormData(e.currentTarget);
+                run('crm', { phone: c.phone, note: f.get('note'), consent: f.has('consent') });
+              }}
+            >
+              <label>
+                Ghi chú chăm sóc
+                <textarea name="note" maxLength={2000} defaultValue={profile?.note} />
+              </label>
+              <label className="option-choice">
+                <input type="checkbox" name="consent" defaultChecked={profile?.consent} />
+                Khách đã đồng ý nhận thông tin ưu đãi
+              </label>
+              <button disabled={busy} className="button small">
+                Lưu hồ sơ
+              </button>
+            </form>
+            <h3>Lịch sử đơn hàng</h3>
+            {c.orders.map((o) => (
+              <p key={o.id}>
+                {dayVN(o.createdAt)} · {o.number} · {source(o)} ·{' '}
+                {o.items.map((i) => i.quantity + ' × ' + i.name).join(', ')} · {money(o.total)} ·{' '}
+                {statusLabels[o.status]} · {statusLabels[o.paymentStatus]}
+              </p>
+            ))}
+          </details>
+        );
+      })}
+    </div>
+  );
+}
+
+export function Inventory({ data, run, busy, cost = false }: Props & { cost?: boolean }) {
+  return (
+    <section className="panel retail">
+      <h2>{cost ? 'Giá vốn mỗi đơn vị' : 'Kiểm kê tồn kho'}</h2>
+      <p>
+        {cost
+          ? 'Giá vốn cơ sở áp dụng cho cả các tùy chọn của món và chỉ lưu vào đơn tạo sau khi cập nhật. Để trống nếu chưa biết.'
+          : 'Nhập số tồn thực tế còn có thể bán, đã trừ đơn đang giữ hàng.'}
+      </p>
+      {data.products.map((p) => {
+        const initial = cost ? data.costs?.[p.id] : p.stock;
+        return (
+          <form
+            className="retail-row"
+            key={p.id + '-' + p.productRevision + '-' + initial}
+            onSubmit={(e) => {
+              e.preventDefault();
+              const amount = Number(new FormData(e.currentTarget).get('value'));
+              if (cost || confirm('Đặt tồn kho ' + p.name + ' thành ' + amount + '?'))
+                run(cost ? 'cost' : 'stock', { id: p.id, productRevision: p.productRevision, amount });
+            }}
+          >
+            <span>
+              {p.name} · {p.sku} / {p.unit}
+            </span>
+            <input
+              type="number"
+              name="value"
+              min={0}
+              max={cost ? 100000000 : 1000000}
+              defaultValue={initial}
+              required
+              placeholder="Chưa có"
+              aria-label={(cost ? 'Giá vốn ' : 'Tồn ') + p.name}
+            />
+            <button className="button outline small" disabled={busy}>
+              Lưu
+            </button>
+          </form>
+        );
+      })}
+    </section>
+  );
+}
+
+function Bars({ values }: { values: [string, number][] }) {
+  const max = values.reduce((m, [, n]) => Math.max(m, n), 1);
+  return (
+    <div className="retail-bars">
+      {!values.length && <small>Chưa có doanh thu</small>}
+      {values.map(([s, n]) => (
+        <div key={s}>
+          <span>{s}</span>
+          <meter value={n} max={max} aria-label={s} />
+          <b>{money(n)}</b>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+export function Reports(props: Props) {
+  const { data } = props;
+  const [[from, to], setRange] = useState(() => rangeVN('month'));
+  const valid = from && to && from <= to;
+  const r = report(data.orders, data.products, from, to);
+  async function download() {
+    const { workbook } = await import('../../lib/shop/workbook');
+    const sheet = workbook([
+      [
+        'Ngày tạo',
+        'Mã đơn',
+        'Kênh bán',
+        'Trạng thái',
+        'Thanh toán',
+        'Tiền hàng',
+        'Giảm giá',
+        'Phí thu khách',
+        'Tổng đơn',
+        'Doanh thu',
+        'Giá vốn',
+        'Phí giao thực tế',
+        'Lãi sau giao',
+        'Hoàn tiền',
+      ],
+      ...r.inRange.map((o) => [
+        dayVN(o.createdAt),
+        o.number,
+        source(o),
+        statusLabels[o.status],
+        statusLabels[o.paymentStatus],
+        o.subtotal,
+        o.discount,
+        o.shipping,
+        o.total,
+        earned(o) ? o.total : 0,
+        o.ops?.cost ?? '',
+        o.ops?.actualFee ?? '',
+        margin(o) ?? '',
+        o.paymentStatus === 'refunded' ? o.total : 0,
+      ]),
+    ]);
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(
+      new Blob([new Uint8Array(sheet)], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }),
+    );
+    a.download = 'moc-vi-' + from + '-' + to + '.xlsx';
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 30000);
+  }
+  return (
+    <div className="retail">
+      <section className="panel stack">
+        <div className="retail-actions">
+          {[
+            ['day', 'Hôm nay'],
+            ['week', 'Tuần này'],
+            ['month', 'Tháng này'],
+          ].map(([p, t]) => (
+            <button className="button outline small" key={p} onClick={() => setRange(rangeVN(p))}>
+              {t}
+            </button>
+          ))}
+          <button className="button small" disabled={!valid} onClick={download}>
+            Xuất Excel
+          </button>
+        </div>
+        <div className="form-grid">
+          <label>
+            Từ ngày
+            <input type="date" value={from} onChange={(e) => setRange([e.target.value, to])} />
+          </label>
+          <label>
+            Đến ngày
+            <input type="date" value={to} onChange={(e) => setRange([from, e.target.value])} />
+          </label>
+        </div>
+        <small>
+          Theo ngày tạo đơn, giờ Việt Nam. Doanh thu gồm phí thu khách sau giảm giá, chỉ tính đơn hoàn tất đã thu tiền.
+          Khách quay lại đã mua trước kỳ. Lãi gộp tính trên tiền hàng sau giảm giá, trừ giá vốn. Lãi sau giao cộng thêm
+          phí thu khách và trừ phí vận chuyển thực tế. Chưa trừ chi phí vận hành và tổn thất của đơn hủy, hoàn.
+        </small>
+      </section>
+      {!valid ? (
+        <p role="alert">Chọn lại khoảng ngày.</p>
+      ) : (
+        <>
+          <div className="retail-stats">
+            {[
+              ['Doanh thu', money(r.revenue)],
+              ['Lãi gộp tiền hàng', r.gross == null ? 'Chưa đủ dữ liệu' : money(r.gross)],
+              ['Đã hoàn tiền', money(r.refundAmount)],
+              ['Lãi sau giá vốn và phí giao', r.profit == null ? 'Chưa đủ dữ liệu' : money(r.profit)],
+              ['Đã bán / tổng đơn', r.count + ' / ' + r.inRange.length],
+              ['Giá trị đơn trung bình', r.count ? money(r.revenue / r.count) : '—'],
+              ['Khách mới / quay lại', r.first + ' / ' + r.returning],
+              ['Đơn hủy / hoàn tiền', r.cancelled + ' / ' + r.refunds],
+            ].map(([label, v]) => (
+              <section key={label}>
+                <small>{label}</small>
+                <strong>{v}</strong>
+              </section>
+            ))}
+          </div>
+          {r.unknown > 0 && (
+            <p className="notice">
+              {r.unknown} đơn thiếu giá vốn hoặc phí giao thực tế. Ô trống trong Excel thể hiện dữ liệu chưa đủ để tính
+              lãi.
+            </p>
+          )}
+          <div className="retail-grid">
+            <section className="panel">
+              <h2>Doanh thu theo ngày</h2>
+              <Bars values={r.days} />
+            </section>
+            <section className="panel">
+              <h2>Kênh bán</h2>
+              <Bars values={r.sources} />
+            </section>
+            {['Bán chạy', 'Bán chậm'].map((t, n) => (
+              <section key={t} className="panel">
+                <h2>{t}</h2>
+                {(n ? [...r.products].reverse() : r.products.filter((p) => p.quantity)).slice(0, 5).map((p) => (
+                  <p key={p.name}>
+                    {p.name} · <b>{p.quantity}</b> · {money(p.value)}
+                  </p>
+                ))}
+                <small>Tiền hàng trước ưu đãi</small>
+              </section>
+            ))}
+          </div>
+        </>
+      )}
+      <Inventory {...props} cost />
+    </div>
+  );
+}
+
+export function Production({ data, run, busy }: Props) {
+  const queue = data.orders.filter(
+    (o) => ['confirmed', 'preparing'].includes(o.status) && (o.payment !== 'bank' || o.paymentStatus === 'paid'),
+  );
+  return (
+    <div className="retail">
+      <p>{queue.length} đơn cần chuẩn bị hoặc chờ giao</p>
+      {queue.map((o) => (
+        <section className="panel" key={o.id}>
+          <h2>
+            {o.number} · {o.delivery ? o.delivery.date + ' ' + o.delivery.slot : dayVN(o.createdAt)}
+          </h2>
+          {o.items.map((i, index) => (
+            <p key={index}>
+              {i.quantity} × {i.name} · {i.options?.map((x) => x.name).join(', ')} {i.note}
+            </p>
+          ))}
+          {o.ops?.ready || o.ready ? (
+            <span className="badge">Đã chuẩn bị xong</span>
+          ) : (
+            <button
+              className="button small"
+              disabled={busy}
+              onClick={() => run('prepare', { id: o.id, status: o.status })}
+            >
+              {o.status === 'confirmed' ? 'Bắt đầu chuẩn bị' : 'Báo đã chuẩn bị xong'}
+            </button>
+          )}
+        </section>
+      ))}
+    </div>
+  );
+}
+
+export function Team({ data, run, busy }: Props) {
+  const form = (m?: Member) => (
+    <form
+      key={m?.id || 'new'}
+      className="panel stack"
+      autoComplete="off"
+      onSubmit={(e) => {
+        e.preventDefault();
+        const f = new FormData(e.currentTarget);
+        run('team', { ...Object.fromEntries(f), active: f.has('active'), id: m?.id });
+      }}
+    >
+      <h3>{m ? m.name + ' · ' + (m.active ? 'Đang hoạt động' : 'Đã khóa') : 'Thêm nhân sự'}</h3>
+      <div className="form-grid">
+        <label>
+          Tài khoản
+          <input
+            name="login"
+            required
+            readOnly={!!m}
+            pattern="[a-zA-Z0-9][a-zA-Z0-9._\-]{2,49}"
+            defaultValue={m?.login}
+          />
+        </label>
+        <label>
+          Họ tên
+          <input name="name" required maxLength={80} defaultValue={m?.name} />
+        </label>
+        <label>
+          Vai trò
+          <select name="role" defaultValue={m?.role || 'staff'}>
+            {Object.entries(roles)
+              .filter(([r]) => !['owner', 'editor'].includes(r))
+              .map(([k, v]) => (
+                <option value={k} key={k}>
+                  {v}
+                </option>
+              ))}
+          </select>
+        </label>
+        <label>
+          {m ? 'Đổi mật khẩu nếu cần' : 'Mật khẩu từ 12 ký tự'}
+          <input
+            type="password"
+            autoComplete="new-password"
+            name="password"
+            required={!m}
+            minLength={12}
+            maxLength={256}
+          />
+        </label>
+      </div>
+      <label className="option-choice">
+        <input name="active" type="checkbox" defaultChecked={m?.active ?? true} />
+        Cho phép đăng nhập
+      </label>
+      <button className="button small" disabled={busy}>
+        {m ? 'Lưu và thu hồi phiên cũ' : 'Tạo tài khoản'}
+      </button>
+    </form>
+  );
+  return (
+    <div className="retail">
+      {data.team?.map(form)}
+      <div key={data.team?.length}>{form()}</div>
+    </div>
+  );
+}
+
+export function Opening({
+  data,
+  run,
+  busy,
+  go,
+}: {
+  data: RetailData & { brand: Brand; shipping: ShopState['shipping'] };
+  go: (tab: 'brand' | 'shipping' | 'payments' | 'team') => void;
+} & Omit<Props, 'data'>) {
+  const r = data.readiness,
+    b = data.brand;
+  const checks = [
+    ['brand', 'Thương hiệu và liên hệ', !!(b.name && b.phone && b.email && !b.demo)],
+    ['shipping', 'Giao hàng trực tuyến', data.shipping.enabled],
+    ['brand', 'Thông tin chuyển khoản', !!(b.bankName && b.bankHolder && b.bankAccount && b.bankBin)],
+    ['payments', 'Khóa webhook SePay', r?.webhook],
+    ['payments', 'SePay thực và tự đối soát', r?.live && r?.auto && r?.sepay && r?.webhook],
+    ['team', 'Zalo đã kết nối và bật thông báo', r?.zalo === 'connected' && r?.notifications],
+  ] as const;
+  return (
+    <section className="panel retail">
+      <h2>Sẵn sàng mở bán</h2>
+      {checks.map(([tab, title, ok]) => (
+        <p key={title}>
+          <button className="text-link" onClick={() => go(tab)}>
+            {ok ? '✓' : '○'} {title} →
+          </button>
+        </p>
+      ))}
+      <p>
+        Thử nghiệm vẫn nhận đơn. Tạm dừng chỉ chặn đơn mới từ website. Bán tại quầy và tra cứu đơn cũ vẫn hoạt động.
+      </p>
+      <form
+        className="retail-actions"
+        key={data.salesMode}
+        onSubmit={(e) => {
+          e.preventDefault();
+          const mode = new FormData(e.currentTarget).get('mode');
+          if (confirm('Áp dụng chế độ nhận đơn này cho website ngay?')) run('sales-mode', { mode });
+        }}
+      >
+        <select aria-label="Chế độ nhận đơn" name="mode" defaultValue={data.salesMode || 'trial'}>
+          <option value="trial">Thử nghiệm</option>
+          <option value="paused">Tạm dừng</option>
+          <option value="open">Mở bán chính thức</option>
+        </select>
+        <button className="button small" disabled={busy}>
+          Áp dụng
+        </button>
+      </form>
+    </section>
+  );
+}

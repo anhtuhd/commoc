@@ -15,6 +15,9 @@ export async function api<T = unknown>(path: string, body?: unknown, signal?: Ab
     headers: body === undefined ? {} : { 'Content-Type': 'application/json' },
     body: body === undefined ? undefined : JSON.stringify(body),
   });
+  if (path === 'admin' && (r.status === 401 || r.status === 403)) {
+    throw Object.assign(new Error('Phiên đã hết hạn hoặc quyền truy cập đã đổi.'), { code: 'session_expired' });
+  }
   const d: unknown = await r.json();
   if (typeof window !== 'undefined')
     window.dispatchEvent(new CustomEvent('commo:api-timing', { detail: { duration: performance.now() - start } }));

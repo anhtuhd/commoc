@@ -126,3 +126,91 @@ func TestTeamAndRedaction(t *testing.T) {
 		t.Fatal("old cookie still valid", e)
 	}
 }
+
+func TestCounterBankAndShippingRules(t *testing.T) {
+	s := fixture()
+	b := orderInput()
+	b["channel"] = "counter"
+	b["payment"] = "bank"
+	b["fee"] = 0
+	b["manualDiscount"] = 0
+	cfg := obj(s["shipping"])
+	cfg["scheduleEnabled"] = true
+	q, e := quoteCart(s, b, true)
+	if e != nil {
+		t.Fatal(e)
+	}
+	b["quoteRevision"] = q["quoteRevision"]
+	o, e := placeCart(s, b, "account1")
+	if e != nil || o["paymentStatus"] != "unpaid" || o["paymentCode"] == nil {
+		t.Fatal(e)
+	}
+	for _, status := range []string{"shipping", "completed"} {
+		if changeOrder(s, Object{"id": o["id"], "status": status, "paymentStatus": "unpaid"}) == nil {
+			t.Fatal("unpaid pickup", status)
+		}
+	}
+	if changeOrder(s, Object{"id": o["id"], "status": "completed", "paymentStatus": "paid"}) != nil {
+		t.Fatal("paid pickup")
+	}
+	b["key"] = id()
+	b["channel"] = "phone"
+	if _, err := placeCart(s, b, "account1"); err == nil {
+		t.Fatal("no delivery slot")
+	}
+	for _, v := range []any{nil, -1, "0", 0.5, 120000} {
+		b["manualDiscount"] = v
+		if _, e := quoteCart(s, b, true); e == nil {
+			t.Fatal("bad discount", v)
+		}
+	}
+	b["manualDiscount"] = 100000
+	if _, e := quoteCart(s, b, true); e == nil {
+		t.Fatal("free bank orders cannot be reconciled")
+	}
+}
+
+func TestFailedDeliveryCannotEraseBankPayment(t *testing.T) {
+	s := fixture()
+	o, e := placeOrder(s, orderInput())
+	if e != nil {
+		t.Fatal(e)
+	}
+	o["status"] = "shipping"
+	o["paymentStatus"] = "paid"
+	if changeOrder(s, Object{"id": o["id"], "status": "delivery_failed", "paymentStatus": "unpaid", "failureReason": "QA"}) == nil {
+		t.Fatal("lost paid status")
+	}
+}
+
+func TestPOSOptionsAndPrivateChannel(t *testing.T) {
+	t.Setenv("PRODUCT_OPTIONS_ENABLED", "1")
+	s := fixture()
+	p := list(s["products"])[0]
+	p["optionGroups"] = []Object{{"id": "size", "active": true, "min": 1, "max": 1, "choices": []Object{{"id": "xl", "name": "XL", "priceDelta": 15000, "active": true}}}}
+	b := orderInput()
+	b["channel"] = "zalo"
+	b["fee"] = 20000
+	b["manualDiscount"] = 5000
+	b["payment"] = "cod"
+	if _, e := quoteCart(s, b, true); e == nil {
+		t.Fatal("missing choice")
+	}
+	list(b["items"])[0]["optionIds"] = []any{"xl"}
+	q, e := quoteCart(s, b, true)
+	if e != nil || num(q["total"]) != 130000 {
+		t.Fatal(e, q)
+	}
+	b["quoteRevision"] = q["quoteRevision"]
+	o, e := placeCart(s, b, "staff")
+	if e != nil {
+		t.Fatal(e)
+	}
+	if obj(o["ops"])["channel"] != "zalo" || len(list(list(o["items"])[0]["options"])) != 1 {
+		t.Fatal("missing channel or snapshot")
+	}
+	b["key"] = o["key"]
+	if _, e := placeOrder(s, b); e == nil {
+		t.Fatal("public replay of POS order")
+	}
+}
