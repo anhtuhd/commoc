@@ -233,15 +233,19 @@ function Bars({ values }: { values: [string, number][] }) {
 
 export function Reports(
   props: Props & {
+    initialRange?: [string, string];
     initialDate?: string;
     initialNumber?: string;
+    dirtyChanged: (dirty: boolean) => void;
     openLot: (code: string) => void;
     openOrder: (number: string) => void;
   },
 ) {
   const { data } = props;
   const [[from, to], setRange] = useState(() =>
-    props.initialDate ? ([props.initialDate, props.initialDate] as [string, string]) : rangeVN('month'),
+    props.initialDate
+      ? ([props.initialDate, props.initialDate] as [string, string])
+      : (props.initialRange ?? rangeVN('month')),
   );
   const [shift, setShift] = useState('');
   const pickups = data.orders.filter(
@@ -315,7 +319,7 @@ export function Reports(
   }
   return (
     <div className="retail">
-      <ClosingPanel openLot={props.openLot} openOrder={props.openOrder} />
+      <ClosingPanel dirtyChanged={props.dirtyChanged} openLot={props.openLot} openOrder={props.openOrder} />
       <section className="panel stack">
         <div className="retail-actions">
           {[

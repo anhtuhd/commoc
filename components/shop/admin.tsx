@@ -1,4 +1,5 @@
 'use client';
+import { Insights } from './insights';
 import { Packing } from './packing';
 import { Simulation } from './simulation';
 import { blockers, reasons } from '../../lib/shop/followup';
@@ -815,6 +816,8 @@ export function Admin() {
     [busy, setBusy] = useState(false);
   const [baseline, setBaseline] = useState('');
   const [seed, setSeed] = useState<{ old?: Sale; gift?: RequestGift; sourceGift?: import('./pos').Gift }>({});
+  const [businessRange, setBusinessRange] = useState<[string, string]>();
+  const closingDirty = useRef(false);
   const [jump, setJump] = useState<DayItem>();
   const actionLock = useRef(false);
   const dirty = !!brand && JSON.stringify(brand) !== baseline;
@@ -825,6 +828,7 @@ export function Admin() {
       setSearch('');
     }
     if (next === requested) return;
+    setBusinessRange(undefined);
     setSeed({});
     selectTab(next);
     setSearch('');
@@ -840,6 +844,8 @@ export function Admin() {
     if (signal?.aborted) return;
     setJump(undefined);
     setSearch('');
+    closingDirty.current = false;
+    setBusinessRange(undefined);
     setSession(s);
     if (s.role) {
       const d = await api<AdminData>('admin', undefined, signal);
@@ -1002,6 +1008,8 @@ export function Admin() {
   const board = vps && homeByRole[role] === tab && !jump;
   const tasks = board ? buildDay(data, role) : [];
   function openTask(item: DayItem) {
+    if (closingDirty.current && !discardDraft()) return;
+
     void action(async () => {
       const d = await api<AdminData>('admin');
       setData(d);
@@ -1010,6 +1018,7 @@ export function Admin() {
       );
       if (!current || !allowed.some(([k]) => k === current.tab))
         throw Error('Việc đã thay đổi. Danh sách vừa được cập nhật.');
+      closingDirty.current = false;
       setTab(current.tab);
       setJump(current);
       if (current.tab === 'orders') setSearch(current.id);
@@ -1032,7 +1041,17 @@ export function Admin() {
         </div>
         <nav>
           {allowed.map(([key, label, Icon]) => (
-            <button key={key} className={tab === key ? 'selected' : ''} onClick={() => setTab(key)}>
+            <button
+              key={key}
+              className={tab === key ? 'selected' : ''}
+              onClick={() => {
+                if (tab === 'reports' && (key !== tab || jump) && closingDirty.current) {
+                  if (!discardDraft()) return;
+                  closingDirty.current = false;
+                }
+                setTab(key);
+              }}
+            >
               <Icon size={18} />
               {label}
               {key === 'orders' && data.orders.filter((o) => o.status === 'new').length > 0 && (
@@ -1077,6 +1096,19 @@ export function Admin() {
             {error}
           </div>
         )}
+        {vps && tab === 'overview' && (role === 'owner' || role === 'manager') && (
+          <Insights
+            orders={data.orders}
+            openOrder={(number) => {
+              setTab('orders');
+              setSearch(number);
+            }}
+            openReports={(from, to) => {
+              setTab('reports');
+              setBusinessRange([from, to]);
+            }}
+          />
+        )}
         {board && (
           <section
             className="panel stack"
@@ -1114,7 +1146,14 @@ export function Admin() {
         {jump && (
           <div className="panel">
             {jump.group} · {jump.label}{' '}
-            <button className="button outline small" onClick={() => setTab(tab)}>
+            <button
+              className="button outline small"
+              onClick={() => {
+                if (closingDirty.current && !discardDraft()) return;
+                closingDirty.current = false;
+                setTab(tab);
+              }}
+            >
               Xem tất cả
             </button>
           </div>
@@ -1154,6 +1193,10 @@ export function Admin() {
         )}
         {tab === 'reports' && (
           <Reports
+            initialRange={businessRange}
+            dirtyChanged={(dirty) => {
+              closingDirty.current = dirty;
+            }}
             key={jump?.id}
             initialDate={jump?.date}
             initialNumber={jump?.id}
@@ -1163,6 +1206,8 @@ export function Admin() {
             }}
             {...props}
             openOrder={(number) => {
+              if (closingDirty.current && !discardDraft()) return;
+              closingDirty.current = false;
               setTab('orders');
               setSearch(number);
             }}

@@ -1,4 +1,5 @@
 'use client';
+import { useUnsavedChanges, discardDraft } from './unsaved';
 import { useState, type FormEvent } from 'react';
 import { api, errorMessage, money } from './context';
 import { dayVN } from '../../lib/shop/retail';
@@ -57,7 +58,9 @@ function Totals({ rows, saved }: { rows: Row[]; saved?: Snapshot }) {
 export function ClosingPanel({
   openOrder,
   openLot,
+  dirtyChanged,
 }: {
+  dirtyChanged: (dirty: boolean) => void;
   openLot: (code: string) => void;
   openOrder: (number: string) => void;
 }) {
@@ -69,7 +72,42 @@ export function ClosingPanel({
     [error, setError] = useState(''),
     [message, setMessage] = useState('');
   const [target, setTarget] = useState<Row>();
-  const rows = filterClosing(report?.rows || [], shift, owner);
+  const [query, setQuery] = useState(''),
+    [issue, setIssue] = useState('');
+  const [resetId, setResetId] = useState(0);
+  const [drafts, setDrafts] = useState<Record<string, Record<string, string>>>({});
+  const draftKey = JSON.stringify([day, shift, target?.key]);
+  const draft = drafts[draftKey];
+  const dirty = Object.keys(drafts).length > 0;
+  useUnsavedChanges(dirty);
+  const filtered = !!(owner || query.trim() || issue);
+  const rows = filterClosing(report?.rows || [], shift, owner, query, issue);
+  const totals = summarize(rows);
+  const scope = filterClosing(report?.rows || [], shift, owner);
+  function resetFilters() {
+    setIssue('');
+    setQuery('');
+    setOwner('');
+    setTarget(undefined);
+  }
+  function remember(form: HTMLFormElement) {
+    const values = Object.fromEntries(new FormData(form)) as Record<string, string>;
+    setDrafts({ ...drafts, [draftKey]: values });
+    dirtyChanged(true);
+  }
+  function forget() {
+    const next = { ...drafts };
+    delete next[draftKey];
+    setDrafts(next);
+    dirtyChanged(Object.keys(next).length > 0);
+  }
+  function leave(fn: () => void) {
+    if (!dirty || discardDraft()) {
+      dirtyChanged(false);
+      fn();
+    }
+  }
+
   const owners = new Map(report?.owners.map((o) => [o.id, o.name]));
   for (const r of report?.rows || []) if (r.follow) owners.set(r.follow.owner, r.follow.name);
   async function request(body?: Record<string, unknown>) {
@@ -81,10 +119,12 @@ export function ClosingPanel({
       const result = await api<Closing>(body ? 'closing' : 'closing-preview', { day, ...body });
       setReport(result);
       setTarget(undefined);
+      if (body) forget();
       if (body) setMessage(body.action === 'close' ? 'Đã lưu bản chốt và bàn giao.' : 'Đã ghi lịch sử theo dõi.');
       else {
-        setShift('');
-        setOwner('');
+        if (!result.rows.some((r) => r.shift === shift)) setShift('');
+        resetFilters();
+        if (dirty) setMessage('Đã tải lại. Kiểm tra số liệu mới trước khi lưu bản nháp.');
       }
     } catch (e) {
       setError(errorMessage(e));
@@ -103,7 +143,7 @@ export function ClosingPanel({
     };
     if (target) void request({ ...common, action: 'follow', key: target.key, done: f.get('done') === 'on' });
     else if (
-      !owner &&
+      !filtered &&
       confirm('Lưu bản chốt ' + (shift || 'cả ngày') + ' và bàn giao? Các khoản còn treo vẫn được giữ.')
     )
       void request({
@@ -137,6 +177,8 @@ export function ClosingPanel({
               value={day}
               onChange={(e) => {
                 setDay(e.target.value);
+                resetFilters();
+                setShift('');
                 setReport(undefined);
                 setTarget(undefined);
                 setMessage('');
@@ -164,6 +206,7 @@ export function ClosingPanel({
                   disabled={busy}
                   onChange={(e) => {
                     setShift(e.target.value);
+                    setIssue('');
                     setTarget(undefined);
                   }}
                 >
@@ -180,6 +223,7 @@ export function ClosingPanel({
                   value={owner}
                   onChange={(e) => {
                     setOwner(e.target.value);
+                    setIssue('');
                     setTarget(undefined);
                   }}
                 >
@@ -193,6 +237,48 @@ export function ClosingPanel({
                 </select>
               </label>
             </div>
+            <div className="form-grid">
+              <label>
+                Tìm chứng từ
+                <input
+                  type="search"
+                  placeholder="Mã đơn, lô, người phụ trách…"
+                  disabled={busy}
+                  value={query}
+                  onChange={(e) => {
+                    setQuery(e.target.value);
+                    setTarget(undefined);
+                  }}
+                />
+              </label>
+              <label>
+                Loại việc
+                <select
+                  value={issue}
+                  disabled={busy}
+                  onChange={(e) => {
+                    setIssue(e.target.value);
+                    setTarget(undefined);
+                  }}
+                >
+                  <option value="">Mọi chứng từ</option>
+                  <option value="open">Cần đối chiếu</option>
+                  {[...new Set(scope.map((r) => r.issue).filter(Boolean))].map((v) => (
+                    <option key={v}>{v}</option>
+                  ))}
+                </select>
+              </label>
+            </div>
+            {filtered && (
+              <button type="button" disabled={busy} className="text-link" onClick={resetFilters}>
+                Bỏ lọc trong ca
+              </button>
+            )}
+            {dirty && (
+              <small role="status">
+                Có bản nháp chưa lưu trong phiên này. Chọn lại đúng ngày, ca hoặc việc để tiếp tục.
+              </small>
+            )}
             <Totals rows={rows} />
             {rows.some((r) => r.issue) && (
               <div className="retail-actions">
@@ -229,7 +315,7 @@ export function ClosingPanel({
                           {money(r.total || 0)} · Thu {money((r.cash || 0) + (r.bank || 0) + (r.cod || 0))} · Hoàn{' '}
                           {money(r.refund || 0)} · COD treo {money(r.pending || 0)}
                         </p>
-                        <button type="button" className="text-link" onClick={() => openOrder(r.code)}>
+                        <button type="button" className="text-link" onClick={() => leave(() => openOrder(r.code))}>
                           Mở đơn {r.code}
                         </button>
                       </>
@@ -240,7 +326,7 @@ export function ClosingPanel({
                           ? 'Sổ ' + r.balance + ' · Kiểm ' + r.actual + ' · Lệch ' + r.delta + ' · ' + r.by
                           : 'Loại bỏ ' + r.waste}{' '}
                         · {vnStamp(r.at)}{' '}
-                        <button type="button" className="text-link" onClick={() => openLot(r.code)}>
+                        <button type="button" className="text-link" onClick={() => leave(() => openLot(r.code))}>
                           Mở lô {r.code}
                         </button>
                       </p>
@@ -263,8 +349,13 @@ export function ClosingPanel({
                   </details>
                 ))}
             </div>
-            {target || (!owner && rows.length) ? (
-              <form key={report.revision + shift + (target?.key || '')} onSubmit={submit} className="stack">
+            {target || (!filtered && rows.length) ? (
+              <form
+                key={report.revision + draftKey + resetId}
+                onChange={(e) => remember(e.currentTarget)}
+                onSubmit={submit}
+                className="stack"
+              >
                 <strong>
                   {target ? 'Theo dõi ' + target.code + ' · ' + target.issue : 'Chốt ' + (shift || 'cả ngày')}
                 </strong>
@@ -278,7 +369,20 @@ export function ClosingPanel({
                       {methods.map((m) => (
                         <label key={m}>
                           Thực thu {labels[m]}
-                          <input required type="number" min={0} max={1e15} name={m} />
+                          <input
+                            aria-label={'Thực thu ' + labels[m]}
+                            disabled={busy}
+                            defaultValue={draft?.[m]}
+                            required
+                            type="number"
+                            min={0}
+                            max={1e15}
+                            name={m}
+                          />
+                          <small>
+                            Sổ {money(totals[m])}
+                            {draft?.[m] && ' · Lệch ' + money(Number(draft[m]) - totals[m])}
+                          </small>
                         </label>
                       ))}
                     </div>
@@ -286,7 +390,12 @@ export function ClosingPanel({
                 )}
                 <label>
                   {target ? 'Giao người theo dõi' : 'Người nhận bàn giao'}
-                  <select name="owner" required defaultValue={target?.follow?.owner || ''}>
+                  <select
+                    disabled={busy}
+                    name="owner"
+                    required
+                    defaultValue={draft?.owner ?? target?.follow?.owner ?? ''}
+                  >
                     <option value="">Chọn người phụ trách</option>
                     {report.owners.map((o) => (
                       <option key={o.id} value={o.id}>
@@ -297,30 +406,45 @@ export function ClosingPanel({
                 </label>
                 <label>
                   Lý do hoặc nội dung bàn giao
-                  <textarea name="reason" required maxLength={500} />
+                  <textarea disabled={busy} defaultValue={draft?.reason} name="reason" required maxLength={500} />
                 </label>
                 <label>
                   Bằng chứng hoặc mã chứng từ
-                  <input name="evidence" maxLength={500} />
+                  <input disabled={busy} defaultValue={draft?.evidence} name="evidence" maxLength={500} />
                 </label>
                 {target && (
                   <>
                     <label>
-                      <input type="checkbox" name="done" />
+                      <input disabled={busy} defaultChecked={draft?.done === 'on'} type="checkbox" name="done" />
                       Đã xử lý, bắt buộc có bằng chứng
                     </label>
-                    <button type="button" className="text-link" onClick={() => setTarget(undefined)}>
+                    <button type="button" disabled={busy} className="text-link" onClick={() => setTarget(undefined)}>
                       Quay lại chốt ca
                     </button>
                   </>
+                )}
+                {draft && (
+                  <button
+                    className="text-link"
+                    disabled={busy}
+                    type="button"
+                    onClick={() => {
+                      if (confirm('Bỏ bản nháp đang mở?')) {
+                        setResetId((n) => n + 1);
+                        forget();
+                      }
+                    }}
+                  >
+                    Bỏ bản nháp này
+                  </button>
                 )}
                 <small>Chỉ ghi nhận đối chiếu. Tồn, trạng thái đơn và thanh toán giữ nguyên.</small>
                 <button className="button small" disabled={busy}>
                   {target ? 'Lưu theo dõi' : 'Chốt và bàn giao'}
                 </button>
               </form>
-            ) : owner ? (
-              <p>Bỏ lọc người theo dõi để chốt toàn bộ ca.</p>
+            ) : filtered ? (
+              <p>Bỏ lọc trong ca để chốt đủ chứng từ.</p>
             ) : null}
             <details>
               <summary>Lịch sử bàn giao · {report.history.length}</summary>

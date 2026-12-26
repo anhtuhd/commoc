@@ -72,10 +72,17 @@ export function summarize(rows: Row[]) {
     issues: rows.filter((r) => r.issue).length,
   };
 }
-export function filterClosing(rows: Row[], shift: string, owner: string) {
+export function filterClosing(rows: Row[], shift: string, owner: string, query = '', issue = '') {
+  const match = query.trim().toLocaleLowerCase('vi');
+
   return rows.filter(
     (r) =>
       (!shift || r.shift === shift) &&
+      (!issue || (issue === 'open' ? !!r.issue : r.issue === issue)) &&
+      (!match ||
+        [r.code, r.product, r.material, r.follow?.name, r.follow?.evidence].some((s) =>
+          s?.toLocaleLowerCase('vi').includes(match),
+        )) &&
       (!owner || (owner === 'unassigned' ? !r.follow && r.issue : r.follow?.owner === owner)),
   );
 }

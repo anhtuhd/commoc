@@ -181,3 +181,19 @@ Chủ cửa hàng, quản lý và kế toán vào **Báo cáo → Đối chiếu
 4. Vào Lịch sử bàn giao để tải Excel gốc. Nếu đơn đổi lịch hoặc hoàn sau chốt, kiểm tra chứng từ hiện tại rồi lập bản bổ sung có lý do nếu cần. Xem Lịch sử xử lý để truy lại từng lần phân công.
 
 Sao lưu PostgreSQL bao gồm các bản chốt. Phục hồi danh mục từ JSON không thay thế lịch sử đối chiếu.
+
+## V1.12.1 · Tìm chứng từ và giữ bản nháp
+
+Trong Báo cáo → Đối chiếu cuối ngày và bàn giao ca, chọn ngày, ca, người theo dõi và loại việc. Ô tìm kiếm hỗ trợ mã đơn, mã lô, mã hàng, tên người theo dõi và bằng chứng. Tệp Excel xuất theo tập đang hiển thị. Chọn Bỏ lọc trong ca trước khi chốt để thấy toàn bộ chứng từ của ca.
+
+Khi nhập thực thu, nhìn số sổ và mức chênh lệch ngay dưới từng phương thức. Nếu đổi bộ lọc, hệ thống giữ riêng nội dung nhập theo ngày, ca và việc trong bộ nhớ của màn hình. Chọn lại cùng phạm vi để tiếp tục. Nếu phiên khác vừa ghi, bấm Tải lại đối chiếu, kiểm tra lại chứng từ và số sổ mới trước khi lưu. Việc đã biến mất do thay đổi ở nguồn sẽ không thể lưu tiếp. Chọn Bỏ bản nháp này để xóa nội dung đang nhập. Rời màn hình, tải lại trang hoặc đăng xuất sẽ mất các bản nháp chưa lưu. Không lưu nháp vào trình duyệt lâu dài.
+
+## V1.13 · Điều hành kinh doanh
+
+Chủ cửa hàng và quản lý mở Tổng quan → Điều hành kinh doanh. Mặc định hiển thị 7 ngày, có thể chuyển sang hôm nay hoặc 30 ngày. Các kỳ đều gồm hôm nay theo giờ Việt Nam. Bấm cột ngày hoặc kênh để xem các mã đơn, chọn một mã để mở Đơn hàng. Mở báo cáo cùng kỳ chuyển đúng khoảng ngày sang Báo cáo. Dữ liệu cập nhật theo chu kỳ làm mới quản trị hiện có.
+
+- Dashboard dùng ngày tạo đơn và trạng thái hiện tại như Báo cáo bán hàng. Doanh thu là tổng tiền đơn hoàn tất đã thanh toán, đã tính giảm giá và phí giao khách trả. Giá trị trung bình bằng doanh thu chia số đơn này. Đơn đã hoàn tiền không đóng góp vào doanh thu.
+- Lãi bằng doanh thu trừ giá vốn và phí giao thực tế của các đơn đó. Chưa trừ tiền thuê, lương và chi phí vận hành khác. Thiếu một trong hai khoản chi phí thì lãi của phạm vi liên quan hiện chưa đủ dữ liệu. Chi phí bằng 0 được tính là đã ghi.
+- Tỷ lệ thay đổi so với số ngày liền trước chỉ tính khi mốc trước dương. Kỳ hiện tại đang chạy nên có thể chưa đủ một ngày cuối. Báo cáo chốt ca dùng ngày giao và thời điểm thu, hoàn thực tế nên có thể khác dashboard.
+- Cảnh báo giảm doanh thu dùng 7 ngày đã kết thúc so với 7 ngày liền trước, độc lập với kỳ đang chọn. Ngưỡng ban đầu là giảm từ 30% và kỳ trước có ít nhất 5 đơn hoàn tất đã thu. Đây là tín hiệu kiểm tra, không phải kết luận nguyên nhân.
+- Đơn lỗ, thiếu chi phí, hoàn tiền và giao thất bại lọc theo nhóm đơn tạo trong kỳ. COD chưa đối soát tính đến hôm nay theo ngày giao hoặc ngày tạo khi thiếu lịch. Một đơn có thể xuất hiện trong nhiều nhóm. Cảnh báo chỉ hiển thị tại chỗ, không gửi tin và không sửa chứng từ.

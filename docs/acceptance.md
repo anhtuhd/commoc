@@ -26,3 +26,9 @@ Dữ liệu mô phỏng riêng cho một điểm tại 12 QA Hà Nội, một ca
 - Kiểm khoản COD lệch, đơn giao thất bại, khách chưa nhận và đơn hoàn sau chốt. Xác minh theo ngày Việt Nam trước và sau 00 giờ. Chứng từ đổi ngày phải xuất hiện ở ca mới, bản chốt cũ phải giữ nguyên.
 - Mở hai phiên cùng dữ liệu, chỉ một lần ghi được chấp nhận. Thử giao người ngoài quyền, thiếu bằng chứng và quyền kho, bếp, bán hàng. So đơn, tồn và thanh toán trước và sau.
 - Xuất theo ca và người phụ trách. Mở lại tệp, kiểm mã, thời điểm, số thực thu, tổng và chuỗi giống công thức. Kho và kế toán ký xác nhận tại cửa hàng sau khi thử dữ liệu thực tế.
+
+## V1.12.1 và V1.13 · Kiểm tra quản trị và điều hành
+
+- Nhập số thực thu và ghi chú, lọc đến khi không còn dòng, kiểm tra không thể chốt thiếu dữ liệu. Bỏ lọc và kiểm tra lại nội dung. Khi lưu bị từ chối do dữ liệu cũ, tải lại đối chiếu và kiểm lại số tiền trước khi lưu. Xuất Excel theo ca, người phụ trách và loại việc.
+- So doanh thu, số đơn, lãi với Báo cáo cùng kỳ. Thử mốc 00 giờ Việt Nam, giao năm, năm nhuận, đơn hoàn, đơn thiếu giá vốn, phí giao bằng 0 và COD cũ. Đối chiếu doanh thu theo từng ngày và theo kênh với tổng kỳ.
+- Kiểm ngưỡng giảm 30% với 4 và 5 đơn kỳ trước, loại ngày chưa kết thúc. Thử màn hình 390 px, mở lại đơn từ cảnh báo và xác minh nhân viên kho không có bảng điều hành.
