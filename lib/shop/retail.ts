@@ -162,3 +162,55 @@ export function report(orders: Sale[], catalog: Pick<Product, 'id' | 'name' | 'a
     sources: [...sources].sort((a, b) => b[1] - a[1]),
   };
 }
+
+// Count each phone once. The full 30-day observation window must have elapsed.
+export function retention(orders: Sale[], now = Date.now()) {
+  const windowMs = 30 * 86400000;
+  let eligible = 0,
+    repeat = 0;
+  for (const c of customers(orders)) {
+    const times = c.orders
+      .filter(earned)
+      .map((o) => Date.parse(o.createdAt))
+      .sort((a, b) => a - b);
+    if (!times.length || times[0] + windowMs > now) continue;
+    eligible++;
+    if (times.length > 1 && times[1] <= times[0] + windowMs) repeat++;
+  }
+  return { eligible, repeat, percent: eligible ? Math.round((1000 * repeat) / eligible) / 10 : null };
+}
+export function canContact(profiles: RetailData['crm'], phone: string) {
+  return profiles?.[phone]?.consent === true;
+}
+export function reorder(o: Sale, products: Product[]) {
+  const warnings: string[] = [];
+  const items = o.items.flatMap((i) => {
+    const p = products.find((x) => x.id === i.id && x.active && x.mode === 'fixed');
+    if (!p || !p.stock) {
+      warnings.push(i.name + ' đã ngừng bán hoặc hết hàng, không sao chép.');
+      return [];
+    }
+    const choices = (p.optionGroups || []).filter((g) => g.active).flatMap((g) => g.choices.filter((x) => x.active));
+    const selected = (i.options || []).flatMap((old) => {
+      const x = choices.find((c) => c.id === old.id && c.name === old.name);
+      if (!x) warnings.push(i.name + ' · ' + old.name + ' đã thay đổi, hãy chọn lại.');
+      return x ? [x] : [];
+    });
+    const price = p.price + selected.reduce((n, c) => n + c.priceDelta, 0);
+    if (price !== i.price)
+      warnings.push(
+        i.name + ' đổi giá từ ' + i.price.toLocaleString('vi-VN') + ' ₫ sang ' + price.toLocaleString('vi-VN') + ' ₫.',
+      );
+    if (i.quantity > p.stock) warnings.push(i.name + ' chỉ còn ' + p.stock + '. Hãy sửa số lượng.');
+    if (i.unit !== p.unit) warnings.push(i.name + ' đã đổi quy cách thành ' + p.unit);
+    return [
+      {
+        id: i.id,
+        quantity: i.quantity,
+        optionIds: selected.map((x) => x.id),
+        note: p.noteEnabled ? i.note : undefined,
+      },
+    ];
+  });
+  return { items, warnings };
+}

@@ -177,10 +177,31 @@ func (a *App) store(w http.ResponseWriter, r *http.Request) {
 				}
 				by = actor(s, user)
 			}
+			var gift Object
+			if pos && b["gift"] != nil {
+				g, err := approvedGift(s, b)
+				if err != nil {
+					return nil, err
+				}
+				gift = g
+				b = clean(obj(g["cart"]))
+				b["key"] = "gift-" + str(g["id"])
+				if g["number"] != nil {
+					old := find(s, "orders", "number", str(g["number"]))
+					if old == nil {
+						return nil, fail("Không tìm thấy đơn đã tạo.")
+					}
+					return clean(old, "key", "fingerprint", "ops", "refundReference", "refundReason"), nil
+				}
+			}
 			existing := find(s, "orders", "key", requestKey(b, pos))
 			o, e := placeCart(s, b, by)
 			if e != nil {
 				return nil, e
+			}
+			if gift != nil {
+				gift["number"] = o["number"]
+				obj(o["ops"])["gift"] = kitchenFields(gift, "id", "boxes", "pack", "card", "version")
 			}
 			if existing == nil {
 				if !pos {

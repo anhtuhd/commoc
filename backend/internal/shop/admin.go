@@ -23,6 +23,9 @@ func adminProducts(s State) []Object {
 }
 
 func (a *App) adminAction(s State, path string, b Object, user string) (any, error) {
+	if path == "gift" {
+		return giftAction(s, b, user)
+	}
 	if path == "mill" {
 		return millAction(s, b, user)
 	}
@@ -253,6 +256,7 @@ func inquiry(s State, b Object) (any, error) {
 		}
 	}
 	delete(v, "website")
+	delete(v, "gifts")
 	v["id"] = id()
 	v["createdAt"] = nowISO()
 	v["status"] = "new"

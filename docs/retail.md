@@ -76,3 +76,16 @@ Vào Quản trị → Nguyên liệu & mẻ. Sổ dùng khóa mill trong setting
 3. Bếp chốt lượng thực dùng, sản lượng đạt, loại bỏ và lý do. Mẻ thử cũng trừ nguyên liệu nhưng không tăng tồn bán. Tổng vốn gồm nguyên liệu và bao bì, chưa gồm nhân công và chi phí chung. Khi không có hàng đạt, toàn bộ vốn được tính vào hao hụt. Quản lý điều chỉnh lượng còn theo mã lô, ghi lý do, không sửa giá vốn đơn cũ.
 4. Trước khi bật từng món, đối chiếu ba ca thử với kho. Xử lý hết đơn giữ hàng, tạm dừng nhận đơn khi kiểm kê. Chủ cửa hàng ghi các lô đầu kỳ còn hạn đúng số vật lý rồi xác nhận bật. Lô thử không chuyển tự động. Sau khi bật, web và POS dùng chung lô theo hạn giao. Hủy chỉ hoàn hàng đủ hạn, giao thất bại phải xác nhận tình trạng hàng.
 5. Xem mã lô từ đơn hoặc báo cáo Excel, mở lô để xem đơn liên quan. Kho và bếp không xem giá vốn. Khi có chênh lệch sau kích hoạt, dừng bán, sao lưu, đối chiếu đơn và từng lô. Giữ phiên bản hỗ trợ sổ lô khi sửa lỗi. Không hạ về phiên bản cũ hoặc phục hồi bản sao trước các đơn mới nếu chưa đối soát.
+
+## V1.4 · Báo giá quà tặng
+
+1. Bật lịch giao và cấu hình sức nhận theo ca trước khi lập báo giá. Trong Tư vấn & hỗ trợ, chọn yêu cầu tư vấn hoặc báo giá rồi nhấn Lập báo giá quà tặng. Với sản phẩm chỉ nhận tư vấn, chọn các món niêm yết cấu thành hộp. Giá tính theo số lượng từng món và tùy chọn, số hộp dùng để đóng gói. Giới hạn hiện tại của POS là 99 đơn vị mỗi sản phẩm.
+2. Điền quy cách, thiệp, ngày hết hiệu lực theo giờ Việt Nam, người nhận, một địa chỉ tại Hà Nội, ca giao, phí, ưu đãi và COD hoặc chuyển khoản. Kiểm tra tổng tiền rồi lưu nháp. Không giữ hàng hoặc giữ ca. Bản mới thay quyền chuyển đơn của bản trước, vẫn xem được lịch sử.
+3. Chủ cửa hàng hoặc quản lý duyệt. Sau khi khách đồng ý, nhân viên xác nhận Chuyển thành đơn. Hệ thống kiểm tra lại phiên bản, hạn, giá, tồn và ca trong giao dịch đặt hàng. Nếu thay đổi, lập lại báo giá. Xem mã đơn tại báo giá và xử lý thanh toán như đơn giao thông thường. Không nhận cọc hay chia nhiều địa chỉ.
+4. Tỷ lệ chuyển đổi tính theo số yêu cầu đã tạo đơn trên tổng yêu cầu có báo giá, mỗi yêu cầu tính một lần kể cả khi có nhiều phiên bản. Đây là chỉ số tạo đơn, không phải doanh thu. Các phiên bản lưu trong yêu cầu tư vấn trên PostgreSQL.
+
+## V1.5 · Khách quay lại
+
+Trong Khách hàng, mở lịch sử rồi chọn Đặt lại. POS sao chép món còn bán, cảnh báo giá và quy cách thay đổi, bỏ lựa chọn không còn hợp lệ. Đối chiếu cảnh báo và địa chỉ, chọn lại ca giao, ưu đãi và phương thức thanh toán. Kiểm tra tổng tiền và xác nhận trước khi tạo đơn mới. Không kế thừa trạng thái thanh toán cũ.
+
+Tỷ lệ mua lại nhóm theo điện thoại, dùng ngày tạo của đơn hoàn tất đã thanh toán, loại đơn hoàn tiền. Chỉ tính khách đã đủ 30 ngày kể từ đơn đầu, đếm lần thứ hai trong 30 ngày đó. Danh sách chăm sóc chỉ hiển thị hồ sơ đã đồng ý liên hệ. Bỏ chọn đồng ý và lưu hồ sơ để rút khỏi danh sách. Không tự gửi tin.

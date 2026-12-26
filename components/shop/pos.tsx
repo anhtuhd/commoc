@@ -1,7 +1,7 @@
 'use client';
 import { useState, useRef } from 'react';
 import type { Brand, ShopState } from '../../lib/shop/types';
-import { channels, customers, type RetailData, type Sale } from '../../lib/shop/retail';
+import { reorder, channels, customers, type RetailData, type Sale } from '../../lib/shop/retail';
 import { itemPrice, type CartItem } from '../../lib/shop/product-options';
 import { api, money, errorMessage } from './context';
 import { statusLabels, useDelivery } from './checkout';
@@ -58,11 +58,36 @@ export function Receipt({ order: o }: { order: Sale }) {
     </div>
   );
 }
-export function POS({ data, reload }: Props) {
-  const [items, setItems] = useState<CartItem[]>([]);
-  const [channel, setChannel] = useState('counter'),
-    [payment, setPayment] = useState('cash');
-  const [customer, setCustomer] = useState({ name: '', phone: '', address: '', note: '' });
+export type Gift = {
+  id: string;
+  version: number;
+  expires: string;
+  boxes: number;
+  pack: string;
+  card: string;
+  approvedBy?: string;
+  by: string;
+  number?: string;
+  price: Price;
+  cart: { customer: Sale['customer']; payment: string; delivery: { date: string; slot: string } };
+};
+export type RequestGift = import('../../lib/shop/types').Inquiry & { gifts?: Gift[] };
+export function POS({ data, reload, old, gift, done }: Props & { old?: Sale; gift?: RequestGift; done: () => void }) {
+  const copy = old ? reorder(old, data.products) : undefined;
+  const first = data.products.find((p) => p.id === gift?.productId && p.active && p.mode === 'fixed');
+  const ship = !!gift || !!(old && old.customer.region !== 'counter');
+
+  const [items, setItems] = useState<CartItem[]>(
+    copy?.items || (first ? [{ id: first.id, quantity: gift?.quantity || 1 }] : []),
+  );
+  const [channel, setChannel] = useState(ship ? 'phone' : 'counter'),
+    [payment, setPayment] = useState(ship ? 'cod' : 'cash');
+  const [customer, setCustomer] = useState({
+    name: gift?.name || old?.customer.name || '',
+    phone: gift?.phone || old?.customer.phone || '',
+    address: ship ? old?.customer.address || '' : '',
+    note: '',
+  });
   const [query, setQuery] = useState(''),
     [lookup, setLookup] = useState('');
   const [pending, setPending] = useState(false),
@@ -102,6 +127,21 @@ export function POS({ data, reload }: Props) {
         setQuote(await api<Price>('pos-quote', payload));
         return;
       }
+      if (gift) {
+        await api('gift', {
+          ...payload,
+          quoteRevision: quote.quoteRevision,
+          inquiry: gift.id,
+          previous: gift.gifts?.[0]?.id,
+          boxes: Number(f.get('boxes')),
+          pack: f.get('pack'),
+          card: f.get('card'),
+          expires: f.get('expires'),
+        });
+        await reload();
+        done();
+        return;
+      }
       key.current ||= crypto.randomUUID();
       const sale = await api<Sale>('pos-order', { ...payload, key: key.current, quoteRevision: quote.quoteRevision });
       setReceipt(sale);
@@ -126,6 +166,10 @@ export function POS({ data, reload }: Props) {
             className="button small"
             disabled={pending}
             onClick={() => {
+              if (old) {
+                done();
+                return;
+              }
               key.current = '';
               setReceipt(undefined);
               setItems([]);
@@ -151,6 +195,41 @@ export function POS({ data, reload }: Props) {
         void submit(new FormData(e.currentTarget));
       }}
     >
+      {old && (
+        <div className="notice">
+          <b>Đặt lại từ {old.number} · Kiểm tra món, địa chỉ, phí và thanh toán trước khi xác nhận.</b>
+          {copy?.warnings.map((w, i) => (
+            <p key={i}>{w}</p>
+          ))}
+        </div>
+      )}
+      {gift && (
+        <section className="panel stack">
+          <h2>Báo giá quà tặng · {gift.name}</h2>
+          <p>
+            {gift.message}
+            {gift.productId && !first && ' · Chọn các món có giá niêm yết bên dưới để tạo combo theo yêu cầu.'}
+          </p>
+          {!scheduled && <p role="alert">Cần bật lịch giao trong cài đặt để kiểm tra sức nhận.</p>}
+          <label>
+            Số hộp
+            <input name="boxes" type="number" min="1" max="10000" defaultValue={gift.quantity || 1} required />
+          </label>
+          <label>
+            Quy cách đóng gói
+            <input name="pack" required maxLength={150} />
+          </label>
+          <label>
+            Nội dung thiệp
+            <textarea name="card" maxLength={300} />
+          </label>
+          <label>
+            Hiệu lực đến hết ngày
+            <input type="date" name="expires" required />
+          </label>
+          <small>Giá tính theo số món bên dưới. Số hộp chỉ dùng để đóng gói. Lưu nháp chưa giữ kho hoặc ca giao.</small>
+        </section>
+      )}
       <fieldset className="editor-fields" disabled={pending}>
         <div className="retail-grid">
           <section className="panel stack">
@@ -187,11 +266,13 @@ export function POS({ data, reload }: Props) {
                   setPayment(e.target.value === 'counter' ? 'cash' : 'cod');
                 }}
               >
-                {Object.entries(channels).map(([k, v]) => (
-                  <option key={k} value={k}>
-                    {v}
-                  </option>
-                ))}
+                {Object.entries(channels)
+                  .filter(([k]) => !gift || k !== 'counter')
+                  .map(([k, v]) => (
+                    <option key={k} value={k}>
+                      {v}
+                    </option>
+                  ))}
               </select>
             </label>
             <label>
@@ -393,14 +474,16 @@ export function POS({ data, reload }: Props) {
                 {error}
               </p>
             )}
-            <button className="button" disabled={!items.length || pending || deliveryLoading}>
+            <button className="button" disabled={!items.length || pending || deliveryLoading || (!!gift && !scheduled)}>
               {pending
                 ? 'Đang xử lý…'
                 : !quote
                   ? 'Kiểm tra tổng tiền'
-                  : payment === 'cash'
-                    ? 'Xác nhận đã thu tiền và tạo đơn'
-                    : 'Xác nhận tạo đơn'}
+                  : gift
+                    ? 'Lưu báo giá nháp'
+                    : payment === 'cash'
+                      ? 'Xác nhận đã thu tiền và tạo đơn'
+                      : 'Xác nhận tạo đơn'}
             </button>
           </section>
         </div>

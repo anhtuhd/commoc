@@ -107,3 +107,36 @@ test('missing amounts use empty Excel cells while zero remains numeric', () => {
   const files = unzipSync(workbook([[0, '', 1]]));
   assert.match(strFromU8(files['xl/worksheets/sheet1.xml']), /<v>0<\/v><\/c><c\/><c><v>1<\/v>/);
 });
+
+import { canContact, retention, reorder } from '../lib/shop/retail.ts';
+test('30-day cohort uses completed paid sales and excludes recent first purchases and refunds', () => {
+  const orders = Array.from({ length: 11 }, (_, i) => {
+    const customer = { ...sale(at).customer, phone: String(i) };
+    return [
+      sale(i === 10 ? '2026-12-31' : at, { customer }),
+      sale('2026-12-20', { customer, paymentStatus: i < 3 ? 'paid' : 'refunded' }),
+    ];
+  }).flat();
+  assert.deepEqual(retention(orders, Date.parse('2027-01-03')), { eligible: 10, repeat: 3, percent: 30 });
+});
+test('reorder skips discontinued products and removed choices and reports price drift', () => {
+  const old = sale(at);
+  old.items[0].options = [{ id: 'gone', name: 'Cũ', groupId: 'x', groupName: 'X', priceDelta: 0 }];
+  old.items.push({ ...old.items[0], id: 'gone' });
+  const draft = reorder(old, [{ id: 'com', active: true, mode: 'fixed', stock: 4, price: 60000 }] as Parameters<
+    typeof reorder
+  >[1]);
+  assert.equal(draft.items.length, 1);
+  assert.deepEqual(draft.items[0].optionIds, []);
+  assert.equal(draft.warnings.length, 3);
+});
+test('withdrawn consent removes the contact without changing recognized sales', () => {
+  const orders = [sale(at)],
+    profile = { note: '', consent: true, updatedAt: at };
+  const eligible = () => customers(orders).filter((c) => canContact({ '0900000000': profile }, c.phone));
+  assert.equal(eligible().length, 1);
+  profile.consent = false;
+  assert.equal(eligible().length, 0);
+  assert.equal(canContact(undefined, '0900000000'), false);
+  assert.equal(customers(orders)[0].spent, 120000);
+});

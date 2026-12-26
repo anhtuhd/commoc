@@ -1,7 +1,10 @@
 'use client';
 import { useState } from 'react';
 import {
+  canContact,
+  retention,
   customers,
+  type Sale,
   report,
   rangeVN,
   dayVN,
@@ -18,17 +21,29 @@ import { statusLabels } from './checkout';
 import './retail.css';
 
 type Props = { data: RetailData; run: (path: string, payload: unknown) => void; busy: boolean };
-export function Customers({ data, run, busy }: Props) {
+export function Customers({ data, run, busy, again }: Props & { again: (o: Sale) => void }) {
   const [query, setQuery] = useState(''),
     [segment, setSegment] = useState('');
+  const [care, setCare] = useState(false);
+  const metric = retention(data.orders);
   const rows = customers(data.orders).filter(
     (c) =>
+      (!care || canContact(data.crm, c.phone)) &&
       (!segment || c.segments.includes(segment)) &&
       (c.name + ' ' + c.phone).toLowerCase().includes(query.trim().toLowerCase()),
   );
   return (
     <div className="retail">
       <section className="panel stack">
+        <h2>Mua lần hai trong 30 ngày · {metric.percent === null ? 'Chưa đủ dữ liệu' : metric.percent + '%'}</h2>
+        <small>
+          {metric.repeat}/{metric.eligible} khách có lần mua đầu cách đây ít nhất 30 ngày. Chỉ tính đơn hoàn tất đã
+          thanh toán.
+        </small>
+        <label className="option-choice">
+          <input type="checkbox" checked={care} onChange={(e) => setCare(e.target.checked)} />
+          Danh sách chăm sóc · Chỉ khách đồng ý liên hệ
+        </label>
         <div className="form-grid">
           <label>
             Tìm khách hàng
@@ -96,7 +111,10 @@ export function Customers({ data, run, busy }: Props) {
               <p key={o.id}>
                 {dayVN(o.createdAt)} · {o.number} · {source(o)} ·{' '}
                 {o.items.map((i) => i.quantity + ' × ' + i.name).join(', ')} · {money(o.total)} ·{' '}
-                {statusLabels[o.status]} · {statusLabels[o.paymentStatus]}
+                {statusLabels[o.status]} · {statusLabels[o.paymentStatus]}{' '}
+                <button className="button outline small" onClick={() => again(o)}>
+                  Đặt lại
+                </button>
               </p>
             ))}
           </details>

@@ -1,6 +1,7 @@
 'use client';
 import { MillPanel } from './mill';
-import { POS, Receipt } from './pos';
+import type { Sale } from '../../lib/shop/retail';
+import { POS, Receipt, type RequestGift } from './pos';
 import { Customers, Opening, Inventory, Reports, Team } from './retail';
 import { Production } from './kitchen';
 import { roles, source, type RetailData } from '../../lib/shop/retail';
@@ -546,6 +547,11 @@ function OrderEditor({ o, role, save }: { o: Omit<Order, 'key' | 'fingerprint'>;
             Lần {n + 1} · {new Date(f.at).toLocaleString('vi-VN')} · {f.reason}
           </p>
         ))}
+        {o.ops?.gift && (
+          <p>
+            Quà V{o.ops.gift.version} · {o.ops.gift.boxes} hộp · {o.ops.gift.pack} · Thiệp {o.ops.gift.card}
+          </p>
+        )}
         {o.ops?.restocked != null && <p>{o.ops.restocked ? 'Đã nhập lại kho' : 'Không nhập lại hàng hoàn'}</p>}
         <div className="form-grid">
           <label>
@@ -777,11 +783,13 @@ export function Admin() {
     [search, setSearch] = useState(''),
     [busy, setBusy] = useState(false);
   const [baseline, setBaseline] = useState('');
+  const [seed, setSeed] = useState<{ old?: Sale; gift?: RequestGift }>({});
   const actionLock = useRef(false);
   const dirty = !!brand && JSON.stringify(brand) !== baseline;
   useUnsavedChanges(dirty);
   function setTab(next: Tab) {
     if (next === requested) return;
+    setSeed({});
     selectTab(next);
     setSearch('');
     setError('');
@@ -953,6 +961,8 @@ export function Admin() {
           ).includes(key)),
   );
   const tab = allowed.find(([k]) => k === requested)?.[0] || allowed[0]?.[0];
+  const quoted = data.inquiries.filter((i: RequestGift) => i.gifts?.length);
+  const converted = quoted.filter((i: RequestGift) => i.gifts?.[0]?.number).length;
   const props = { data, busy, run: (path: string, body: unknown) => void action(() => save(path, body)) };
   const current = allowed.find(([k]) => k === tab);
   const rows = (data.products || []).filter((p) => p.name.toLowerCase().includes(search.toLowerCase()));
@@ -1014,8 +1024,23 @@ export function Admin() {
           </div>
         )}
         {['overview', 'orders'].includes(tab) && <OrderAlerts orders={data.orders} />}
-        {tab === 'pos' && <POS data={data} reload={async () => setData(await api<AdminData>('admin'))} />}
-        {tab === 'customers' && <Customers {...props} />}
+        {tab === 'pos' && (
+          <POS
+            {...seed}
+            done={() => setTab(seed.gift ? 'inquiries' : 'customers')}
+            data={data}
+            reload={async () => setData(await api<AdminData>('admin'))}
+          />
+        )}
+        {tab === 'customers' && (
+          <Customers
+            {...props}
+            again={(old) => {
+              setTab('pos');
+              setSeed({ old });
+            }}
+          />
+        )}
         {tab === 'reports' && (
           <Reports
             {...props}
@@ -1294,8 +1319,90 @@ export function Admin() {
         {tab === 'reviews' && <AdminReviews reviews={data.reviews || []} products={data.products} save={save} />}
         {tab === 'inquiries' && (
           <>
-            {data.inquiries.map((i) => (
-              <InquiryEditor key={i.id + i.status} i={i} save={save} />
+            {vps && (
+              <section className="panel">
+                <h2>Báo giá quà tặng</h2>
+                <p>
+                  {quoted.length
+                    ? converted +
+                      '/' +
+                      quoted.length +
+                      ' yêu cầu đã chuyển thành đơn · ' +
+                      Math.round((1000 * converted) / quoted.length) / 10 +
+                      '%'
+                    : 'Chưa có báo giá.'}
+                </p>
+              </section>
+            )}
+            {data.inquiries.map((i: RequestGift) => (
+              <div key={i.id}>
+                <InquiryEditor key={i.id + i.status} i={i} save={save} />
+                {vps && i.type !== 'after_sales' && (
+                  <section className="panel stack">
+                    {!i.gifts?.[0]?.number && (
+                      <button
+                        className="button small outline"
+                        onClick={() => {
+                          setTab('pos');
+                          setSeed({ gift: i });
+                        }}
+                      >
+                        Lập báo giá quà tặng
+                      </button>
+                    )}
+                    {i.gifts?.map((g, n) => (
+                      <details key={g.id} open={n === 0}>
+                        <summary>
+                          V{g.version} · {money(g.price.total)} · Hạn {g.expires} ·{' '}
+                          {g.number || (n ? 'Bản cũ' : g.approvedBy ? 'Đã duyệt' : 'Nháp')}
+                        </summary>
+                        <p>
+                          {g.by} lập · {g.boxes} hộp · {g.pack} · Thiệp {g.card || '—'}
+                        </p>
+                        {g.price.items.map((x, j) => (
+                          <p key={j}>
+                            {x.name} {x.options?.map((y) => y.name).join(', ')} {x.note} · {x.quantity} ×{' '}
+                            {money(x.price)}
+                          </p>
+                        ))}
+                        <p>
+                          Giao {g.cart.delivery.date} · {g.cart.delivery.slot} · {g.cart.customer.name} ·{' '}
+                          {g.cart.customer.phone} · {g.cart.customer.address}
+                        </p>
+                        <p>
+                          Phí {money(g.price.shipping)} · Giảm {money(g.price.discount)} ·{' '}
+                          {g.cart.payment === 'cod' ? 'Thu khi giao' : 'Chuyển khoản'} ·{' '}
+                          {g.approvedBy && 'Duyệt bởi ' + g.approvedBy}
+                        </p>
+                        {!n &&
+                          !g.number &&
+                          (g.approvedBy ? (
+                            <button
+                              className="button small"
+                              disabled={busy}
+                              onClick={() => {
+                                if (confirm('Khách đã đồng ý báo giá và xác nhận tạo đơn?'))
+                                  props.run('pos-order', { gift: g.id, inquiry: i.id });
+                              }}
+                            >
+                              Chuyển thành đơn
+                            </button>
+                          ) : (
+                            role !== 'staff' && (
+                              <button
+                                className="button small"
+                                disabled={busy}
+                                onClick={() => props.run('gift', { inquiry: i.id, previous: g.id, action: 'approve' })}
+                              >
+                                Duyệt báo giá
+                              </button>
+                            )
+                          ))}
+                      </details>
+                    ))}
+                  </section>
+                )}
+              </div>
             ))}
             {!data.inquiries.length && (
               <div className="panel empty">
