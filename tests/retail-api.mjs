@@ -57,6 +57,24 @@ for (const role of ['staff', 'accountant', 'manager', 'production', 'marketing',
   assert.equal((await call('admin')).team.length, 0);
 }
 const { staff, manager, production, accountant, warehouse, marketing } = accounts;
+for (const role of [staff, manager, production, accountant, warehouse, marketing]) {
+  await role('notifications', undefined, 403);
+  await role('digest-preview', {}, 400);
+  await role('digest-config', { action: 'save' }, 400);
+}
+const dg = (await owner('notifications')).digest;
+assert.equal(dg.config.daily, false);
+assert.equal(dg.config.alerts, false);
+assert.match((await owner('digest-preview', {})).preview, /CỐM MỘC VỊ/);
+assert.deepEqual((await owner('notifications')).digest.history, []);
+const schedule = { ...dg.config, action: 'save', daily: true, phone: '0900000000' };
+await owner('digest-config', schedule, 400);
+const savedDigest = await owner('digest-config', { ...schedule, confirmed: true });
+assert.equal(savedDigest.config.daily, true);
+await owner('digest-config', { ...schedule, confirmed: true }, 400);
+await owner('digest-config', { ...dg.config, action: 'save', revision: savedDigest.config.revision });
+console.log('PASS digest owner, opt-in, preview and revision');
+
 const snapshot = await owner('admin');
 const preview = {
   ...snapshot.shipping,

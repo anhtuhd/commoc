@@ -197,3 +197,12 @@ Chủ cửa hàng và quản lý mở Tổng quan → Điều hành kinh doanh. 
 - Tỷ lệ thay đổi so với số ngày liền trước chỉ tính khi mốc trước dương. Kỳ hiện tại đang chạy nên có thể chưa đủ một ngày cuối. Báo cáo chốt ca dùng ngày giao và thời điểm thu, hoàn thực tế nên có thể khác dashboard.
 - Cảnh báo giảm doanh thu dùng 7 ngày đã kết thúc so với 7 ngày liền trước, độc lập với kỳ đang chọn. Ngưỡng ban đầu là giảm từ 30% và kỳ trước có ít nhất 5 đơn hoàn tất đã thu. Đây là tín hiệu kiểm tra, không phải kết luận nguyên nhân.
 - Đơn lỗ, thiếu chi phí, hoàn tiền và giao thất bại lọc theo nhóm đơn tạo trong kỳ. COD chưa đối soát tính đến hôm nay theo ngày giao hoặc ngày tạo khi thiếu lịch. Một đơn có thể xuất hiện trong nhiều nhóm. Cảnh báo chỉ hiển thị tại chỗ, không gửi tin và không sửa chứng từ.
+
+## V1.14 · Báo cáo Zalo cho quản lý
+
+Chủ cửa hàng mở **Nhân sự & dữ liệu → Báo cáo Zalo cho quản lý**. Kiểm tra phiên Zalo, xem trước, nhập số quản lý riêng rồi chọn lịch và xác nhận. Cả hai lịch mặc định tắt. Ngắt phiên bằng nút Ngắt kết nối cũng tắt hai lịch. Số nhận đơn và công tắc gửi đơn độc lập.
+
+- Giờ Việt Nam, mặc định 21:00. Bật sau giờ hẹn bắt đầu ngày mai. Nếu mất kết nối, tiến trình chờ kết nối lại trong ngày. Không gửi bù ngày cũ. Đổi số không gửi lại báo cáo đã xử lý hôm nay.
+- Báo cáo lấy đơn tạo hôm nay đã hoàn tất và đã thu, trừ giá vốn và phí giao thực tế nếu đủ dữ liệu. Dòng tiền dùng sổ chốt ca theo thời điểm thu và hoàn. Hai tổng có thể khác nhau. Xem trước và gửi không chốt ca, không sửa đơn, không gửi thông tin khách.
+- Từ 08:00 đến trước 22:00, gom cảnh báo theo nhóm, mỗi nhóm tối đa một lần tự động mỗi ngày. Gồm lỗ, thiếu chi phí, giao thất bại, hoàn tiền, COD chưa khớp, lệch kiểm kho chưa xử lý và doanh thu giảm ít nhất 30% giữa hai kỳ 7 ngày trọn vẹn (kỳ trước tối thiểu 5 đơn hợp lệ). Báo cáo ngày vẫn tổng hợp các vấn đề đang tồn tại.
+- Lưu 100 bản ghi trong PostgreSQL, hiển thị 15 gần nhất. Trạng thái tiếp nhận không xác nhận đã đọc. Nếu mất phản hồi, kiểm tra với người nhận trước khi gửi lại trong ngày với cùng cấu hình. Đổi cấu hình hủy yêu cầu đang chờ, không thu hồi tin đã chuyển cho Zalo. Bản xuất JSON không chứa lịch và nhật ký quản lý.

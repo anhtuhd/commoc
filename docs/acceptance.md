@@ -32,3 +32,7 @@ Dữ liệu mô phỏng riêng cho một điểm tại 12 QA Hà Nội, một ca
 - Nhập số thực thu và ghi chú, lọc đến khi không còn dòng, kiểm tra không thể chốt thiếu dữ liệu. Bỏ lọc và kiểm tra lại nội dung. Khi lưu bị từ chối do dữ liệu cũ, tải lại đối chiếu và kiểm lại số tiền trước khi lưu. Xuất Excel theo ca, người phụ trách và loại việc.
 - So doanh thu, số đơn, lãi với Báo cáo cùng kỳ. Thử mốc 00 giờ Việt Nam, giao năm, năm nhuận, đơn hoàn, đơn thiếu giá vốn, phí giao bằng 0 và COD cũ. Đối chiếu doanh thu theo từng ngày và theo kênh với tổng kỳ.
 - Kiểm ngưỡng giảm 30% với 4 và 5 đơn kỳ trước, loại ngày chưa kết thúc. Thử màn hình 390 px, mở lại đơn từ cảnh báo và xác minh nhân viên kho không có bảng điều hành.
+
+## V1.14
+
+Chạy kiểm thử Go với TEST_DATABASE_URL trỏ tới PostgreSQL dùng một lần. TestDigestBridge dùng máy chủ HTTP giả, kiểm tra mất kết nối, hai tiến trình đồng thời, lỗi 503 và xác nhận gửi lại. TestDigestDay và TestDigestAlerts kiểm tra mốc giờ Việt Nam, dữ liệu thiếu, giới hạn số tin và nhóm mới. Chạy tests/retail-api.mjs trong môi trường QA không nối Zalo thật để kiểm tra phân quyền, xem trước và từ chối cấu hình cũ. Kiểm tra trên màn hình 390 px bằng tài khoản chủ, bật và tắt báo cáo, kiểm tra số nhận đơn không đổi.

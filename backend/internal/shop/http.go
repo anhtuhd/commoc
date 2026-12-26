@@ -149,6 +149,31 @@ func (a *App) store(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	user := a.user(r)
+	if path == "digest-preview" {
+		s, e := a.DB.Read(r.Context())
+		if e == nil {
+			e = requireRole(s, user, "owner")
+		}
+		if e != nil {
+			errorReply(w, e)
+			return
+		}
+		now := timeNow()
+		v := digestView(s, now)
+		message, _ := digestSummary(s, now)
+		v["preview"] = message
+		jsonReply(w, v, 200)
+		return
+	}
+	if path == "digest-config" {
+		v, e := a.DB.Update(r.Context(), false, func(s State, _ pgx.Tx) (any, error) { return digestAction(s, b, user, timeNow()) })
+		if e != nil {
+			errorReply(w, e)
+			return
+		}
+		jsonReply(w, v, 200)
+		return
+	}
 	if path == "closing" {
 		v, e := a.DB.updateDay(r.Context(), str(b["day"]), false, func(s State, _ pgx.Tx) (any, error) { return saveClosing(s, b, user) })
 		if e != nil {
@@ -430,13 +455,13 @@ func (a *App) storeGet(w http.ResponseWriter, r *http.Request, path string) {
 		if len(status) == 0 {
 			status = Object{"state": "disconnected"}
 		}
-		jsonReply(w, Object{"config": config, "status": status, "failed": rows}, 200)
+		jsonReply(w, Object{"config": config, "status": status, "failed": rows, "digest": digestView(s, timeNow())}, 200)
 	case "backup":
 		if role(s, user) != "owner" {
 			http.Error(w, "Forbidden", 403)
 			return
 		}
-		jsonReply(w, Object{"version": 1, "exportedAt": nowISO(), "state": clean(s, "team", "zaloStatus")}, 200)
+		jsonReply(w, Object{"version": 1, "exportedAt": nowISO(), "state": clean(s, "team", "zaloStatus", "zaloDigest", "digestLog", "digestScan")}, 200)
 	default:
 		http.NotFound(w, r)
 	}

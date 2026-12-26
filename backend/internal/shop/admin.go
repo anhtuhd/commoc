@@ -257,6 +257,7 @@ func (a *App) adminAction(s State, path string, b Object, user string) (any, err
 		config["requestId"] = id()
 		config["command"] = strings.TrimPrefix(path, "zalo-")
 		if path == "zalo-disconnect" {
+			stopDigest(s)
 			config["enabled"] = false
 		}
 		s["notifications"] = config

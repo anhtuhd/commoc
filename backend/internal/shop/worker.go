@@ -84,9 +84,24 @@ func (a *App) Tick(ctx context.Context) error {
 		}
 		return nil, nil
 	})
-	if e != nil || !yes(config["enabled"]) || str(status["state"]) != "connected" {
+	if e != nil || str(status["state"]) != "connected" {
 		return e
 	}
+	if yes(config["enabled"]) {
+		if e = a.sendOrders(ctx, config); e != nil {
+			return e
+		}
+	}
+	c := digestConfig(s)
+	if yes(c["daily"]) || yes(c["alerts"]) {
+		if deadline, ok := ctx.Deadline(); ok && time.Until(deadline) < 22*time.Second {
+			return nil
+		}
+		return a.sendDigest(ctx)
+	}
+	return nil
+}
+func (a *App) sendOrders(ctx context.Context, config Object) error {
 	for n := 0; n < 10; n++ {
 		latest, e := a.DB.Read(ctx)
 		if e != nil {
