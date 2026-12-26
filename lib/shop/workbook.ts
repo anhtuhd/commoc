@@ -21,6 +21,7 @@ export function workbook(rows: (string | number)[][]) {
         '<row>' +
         row
           .map((value) => {
+            if (value === '') return '<c/>';
             if (typeof value === 'number' && Number.isFinite(value)) return '<c><v>' + value + '</v></c>';
             const s = String(value)
               .replace(/[^\t\n\r\u0020-\uD7FF\uE000-\uFFFD\u{10000}-\u{10FFFF}]/gu, '')

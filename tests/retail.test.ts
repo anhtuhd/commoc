@@ -102,3 +102,8 @@ test('cost gaps respect zero fees, paid status, dates and missing historical cos
   assert.equal(paid.gaps.length, 0);
   assert.equal(paid.profit, 170000);
 });
+
+test('missing amounts use empty Excel cells while zero remains numeric', () => {
+  const files = unzipSync(workbook([[0, '', 1]]));
+  assert.match(strFromU8(files['xl/worksheets/sheet1.xml']), /<v>0<\/v><\/c><c\/><c><v>1<\/v>/);
+});
