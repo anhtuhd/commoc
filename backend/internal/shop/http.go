@@ -87,6 +87,9 @@ func body(w http.ResponseWriter, r *http.Request, limit int64) (Object, error) {
 }
 func publicData(s State) Object {
 	v := Object{"salesMode": s["salesMode"], "brand": clean(obj(s["brand"]), "draft"), "shipping": s["shipping"], "collections": list(s["collections"])}
+	if !yes(obj(obj(s["shipping"])["pickup"])["enabled"]) {
+		v["shipping"] = clean(obj(s["shipping"]), "pickup")
+	}
 	for _, key := range []string{"products", "campaigns", "articles", "reviews"} {
 		rows := []Object{}
 		for _, r := range list(s[key]) {
@@ -166,7 +169,12 @@ func (a *App) store(w http.ResponseWriter, r *http.Request) {
 			jsonReply(w, scheduleImpact(s, cfg, timeNow()), 200)
 			return
 		}
-		jsonReply(w, scheduleRows(s, cfg, timeNow(), true), 200)
+		now := timeNow()
+		rows := scheduleRows(s, cfg, now, true)
+		if yes(obj(cfg["pickup"])["enabled"]) {
+			rows = append(rows, scheduleRows(s, pickupConfig(cfg), now, true)...)
+		}
+		jsonReply(w, rows, 200)
 		return
 	}
 	expire := path != "care" && path != "quote-reason" && path != "crm" && path != "pack" && path != "lot-count" && path != "cod-check"
@@ -249,7 +257,7 @@ func (a *App) store(w http.ResponseWriter, r *http.Request) {
 				return nil, fail("Không tìm thấy đơn phù hợp.")
 			}
 			v := Object{}
-			for _, k := range []string{"number", "tracking", "carrier", "status", "paymentStatus", "total", "createdAt", "items", "delivery", "paymentExpiresAt", "payment", "paymentCode", "paidAt", "brand"} {
+			for _, k := range []string{"number", "tracking", "carrier", "status", "paymentStatus", "total", "createdAt", "items", "delivery", "pickupAddress", "paymentExpiresAt", "payment", "paymentCode", "paidAt", "brand"} {
 				if x, ok := o[k]; ok {
 					v[k] = x
 				}
@@ -313,6 +321,17 @@ func (a *App) readiness(s State) Object {
 }
 
 func (a *App) storeGet(w http.ResponseWriter, r *http.Request, path string) {
+	if path == "pickup-options" {
+		s, e := a.DB.Update(r.Context(), true, func(s State, _ pgx.Tx) (any, error) {
+			return scheduleRows(s, pickupConfig(obj(s["shipping"])), timeNow(), false), nil
+		})
+		if e != nil {
+			errorReply(w, e)
+			return
+		}
+		jsonReply(w, s, 200)
+		return
+	}
 	if path == "delivery-options" {
 		v, e := a.DB.Update(r.Context(), true, func(s State, _ pgx.Tx) (any, error) { return deliveryOptions(s, timeNow()), nil })
 		if e != nil {

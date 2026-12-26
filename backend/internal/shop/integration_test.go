@@ -480,3 +480,99 @@ func TestPostgresOptionOrderSePayAndOutbox(t *testing.T) {
 		t.Fatal("missing option in notification")
 	}
 }
+
+func TestPickupPOSLastItemAndExceptionalLastSlot(t *testing.T) {
+	for _, stockRace := range []bool{true, false} {
+		a := testDB(t)
+		ctx := context.Background()
+		web := orderInput()
+		pos := orderInput()
+		pos["key"] = "unique-request-pos-02"
+		pos["channel"] = "phone"
+		pos["payment"] = "cod"
+		pos["manualDiscount"] = 0
+		pos["fee"] = 0
+		_, e := a.DB.Update(ctx, false, func(s State, _ pgx.Tx) (any, error) {
+			cfg := obj(s["shipping"])
+			cfg["scheduleEnabled"] = true
+			cfg["slots"] = []Object{{"label": "A", "start": "12:00", "capacity": 8}}
+			d := deliveryOptions(s, timeNow())[0]
+			cfg["exceptions"] = []Object{{"date": d["date"], "slot": "A", "capacity": 1, "closed": false}}
+			web["delivery"] = d
+			pos["delivery"] = d
+			if stockRace {
+				list(s["products"])[0]["stock"] = 1
+				cfg["pickup"] = Object{"enabled": true, "address": "12 QA Hà Nội", "start": "09:00", "end": "11:00", "capacity": 2}
+				web["delivery"] = scheduleRows(s, pickupConfig(cfg), timeNow(), false)[0]
+				obj(web["customer"])["region"] = "pickup"
+				web["payment"] = "cash"
+				pos["channel"] = "counter"
+				pos["payment"] = "cash"
+				delete(pos, "delivery")
+			}
+			attachQuote(s, web)
+			q, e := quoteCart(s, pos, true)
+			if e != nil {
+				return nil, e
+			}
+			pos["quoteRevision"] = q["quoteRevision"]
+			return nil, nil
+		})
+		if e != nil {
+			t.Fatal(e)
+		}
+		done := make(chan error, 2)
+		for user, b := range map[string]Object{"": web, "qa-owner": pos} {
+			go func() {
+				_, err := a.DB.Update(ctx, true, func(s State, _ pgx.Tx) (any, error) { return placeCart(s, b, user) })
+				done <- err
+			}()
+		}
+		first, second := <-done, <-done
+		if (first == nil) == (second == nil) {
+			t.Fatal(stockRace, first, second)
+		}
+		s, e := a.DB.Read(ctx)
+		if e != nil || len(list(s["orders"])) != 1 {
+			t.Fatal(e)
+		}
+		if stockRace && num(list(s["products"])[0]["stock"]) != 0 {
+			t.Fatal("oversold")
+		}
+	}
+}
+
+func TestLatePickupTransfer(t *testing.T) {
+	a := testDB(t)
+	ctx := context.Background()
+	raw, e := a.DB.Update(ctx, false, func(s State, _ pgx.Tx) (any, error) {
+		cfg := obj(s["shipping"])
+		cfg["pickup"] = Object{"enabled": true, "start": "12:00", "end": "14:00", "address": "12 QA Hà Nội", "capacity": 1}
+		b := orderInput()
+		obj(b["customer"])["region"] = "pickup"
+		b["delivery"] = scheduleRows(s, pickupConfig(cfg), timeNow(), false)[0]
+		attachQuote(s, b)
+		o, e := placeOrder(s, b)
+		if e != nil {
+			return nil, e
+		}
+		o["paymentExpiresAt"] = timeNow().Add(-time.Hour).Format(time.RFC3339)
+		expireOrders(s, timeNow())
+		return o, nil
+	})
+	if e != nil {
+		t.Fatal(e)
+	}
+	result, e := a.receive(ctx, paymentFor(obj(raw), 301))
+	if e != nil || obj(result)["status"] != "needs_review" {
+		t.Fatal(result, e)
+	}
+	s, e := a.DB.Read(ctx)
+	if e != nil {
+		t.Fatal(e)
+	}
+	got := list(s["orders"])[0]
+	if got["status"] != "cancelled" || got["paymentStatus"] != "unpaid" || num(list(s["products"])[0]["stock"]) != 2 {
+		t.Fatal("late transfer changed cancelled pickup")
+	}
+}

@@ -11,3 +11,11 @@
 - 5 ảnh WebP tổng dưới 1 MB; ảnh PNG gốc giữ ngoài thư mục deploy tại `../assets-originals`.
 
 Giới hạn: tích hợp email/SMS/Zalo/GA4/Pixel, online payment gateway, danh sách địa giới/API vận chuyển chưa cấu hình. Kênh nhận đơn hiện là bảng quản trị tự cập nhật; chuyển khoản thủ công. Kiểm tra ngân hàng có cấu hình qua unit test, chưa giao dịch ngân hàng thật. Backup UI chỉ khôi phục cấu hình/danh mục, không rollback giao dịch hay ảnh R2.
+
+## Nghiệm thu ngoại lệ và nhận tại quầy
+
+Dữ liệu mô phỏng riêng cho một điểm tại 12 QA Hà Nội, một ca 10h–13h, một lượt mỗi ngày. Đây là địa chỉ giả, không dùng làm cấu hình thật.
+
+- Thêm ngoại lệ 4 đơn và 11 hộp, đóng toàn cửa hàng hôm sau. So lịch web, POS, báo giá và mô phỏng. Xóa ngoại lệ khi số đơn vượt mức chuẩn phải bị chặn. Đóng ca không xóa đơn cũ.
+- Thử đơn nhận tại quầy không phí, bảo toàn suất giao. Kiểm tồn gói cuối, lô hết hạn, tiền đến muộn, hai lần bàn giao, hủy trước và sau chuẩn bị, hàng hỏng. Đối chiếu tiền mặt và chuyển khoản riêng.
+- Trước khi mở thật, xác nhận địa chỉ công khai, người trực, giờ trực, hạn mức và nhu cầu thực tế. Thử một ca tại cửa hàng, so mã đơn và điện thoại với người nhận, kiểm tiền và tồn cuối ca. Giữ tắt nếu chưa đạt. Xem hướng dẫn chi tiết trong [quy trình bán hàng](retail.md).

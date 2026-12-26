@@ -10,6 +10,7 @@ import (
 	"regexp"
 	"sort"
 	"strings"
+	"time"
 )
 
 //go:embed validation.json
@@ -295,10 +296,24 @@ func refine(name string, b Object) error {
 		}
 		for _, s := range slots {
 			label := str(s["label"])
+			if strings.HasPrefix(label, pickupPrefix) {
+				return fail("Tên ca dành riêng cho nhận tại quầy.")
+			}
 			if seen[label] {
 				return fail("Tên khung giờ bị trùng.")
 			}
 			seen[label] = true
+		}
+		if p := obj(b["pickup"]); len(p) > 0 && (str(p["start"]) >= str(p["end"]) || len([]rune(str(p["address"]))) < 8) {
+			return fail("Kiểm tra địa chỉ và giờ trực tại quầy.")
+		}
+		unique := map[shiftKey]bool{}
+		for _, x := range list(b["exceptions"]) {
+			k := shiftKey{str(x["date"]), str(x["slot"])}
+			if _, e := time.Parse("2006-01-02", k.date); e != nil || unique[k] || k.slot != "" && !seen[k.slot] || k.slot == "" && !yes(x["closed"]) || !yes(x["closed"]) && x["capacity"] == nil && x["boxLimit"] == nil {
+				return fail("Kiểm tra ngày, ca và hạn mức ngoại lệ. Không được trùng ngày và ca.")
+			}
+			unique[k] = true
 		}
 	}
 	return nil

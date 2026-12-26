@@ -12,15 +12,15 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowRight, ShoppingBag, Check, Package, ShieldCheck, Trash2 } from 'lucide-react';
 import { useShop, money, api, errorMessage, track } from './context';
 type Quote = Pick<Order, 'items' | 'subtotal' | 'shipping' | 'discount' | 'total'> & { quoteRevision: string };
-type Delivery = NonNullable<Order['delivery']>&{remaining:number;boxesLeft?:number};
+type Delivery = NonNullable<Order['delivery']> & { remaining: number; boxesLeft?: number };
 
-export function useDelivery(enabled: boolean) {
+export function useDelivery(enabled: boolean, pickup = false) {
   const [attempt, retry] = useState(0);
   const [result, setResult] = useState<{ attempt: number; options: Delivery[]; error: string }>();
   useEffect(() => {
     if (!enabled) return;
     let active = true;
-    api<Delivery[]>('delivery-options')
+    api<Delivery[]>(pickup ? 'pickup-options' : 'delivery-options')
       .then((options) => {
         if (active) setResult({ attempt, options, error: '' });
       })
@@ -30,7 +30,7 @@ export function useDelivery(enabled: boolean) {
     return () => {
       active = false;
     };
-  }, [enabled, attempt]);
+  }, [enabled, attempt, pickup]);
   const current = result?.attempt === attempt ? result : null;
   return {
     options: current?.options ?? [],
@@ -43,7 +43,9 @@ export function useDelivery(enabled: boolean) {
 export function Checkout({ cartOnly = false }: { cartOnly?: boolean }) {
   const router = useRouter();
   const { cart, setCart, data } = useShop();
-  const { options, deliveryLoading, deliveryError, loadDelivery } = useDelivery(!!data.shipping.scheduleEnabled);
+  const [pickup, setPickup] = useState(false);
+  const scheduled = pickup || !!data.shipping.scheduleEnabled;
+  const { options, deliveryLoading, deliveryError, loadDelivery } = useDelivery(scheduled, pickup);
   const [delivery, setDelivery] = useState('');
   const key = useRef('');
   const [customer, setCustomer] = useState({ name: '', phone: '', address: '', region: 'hanoi', note: '' }),
@@ -57,7 +59,10 @@ export function Checkout({ cartOnly = false }: { cartOnly?: boolean }) {
     [priceNotice, setPriceNotice] = useState('');
 
   // Only the latest cart, shipping region and coupon can authorize a submission.
-  const request = useMemo(() => ({ items: cart, region: customer.region, coupon }), [cart, customer.region, coupon]);
+  const request = useMemo(
+    () => ({ items: cart, region: pickup ? 'pickup' : customer.region, coupon }),
+    [cart, customer.region, coupon, pickup],
+  );
   const [result, setResult] = useState<{ request: typeof request; attempt: number; quote: Quote | null }>();
   const current = result?.request === request && result.attempt === quoteAttempt;
   const quote = current ? result.quote : null;
@@ -99,8 +104,8 @@ export function Checkout({ cartOnly = false }: { cartOnly?: boolean }) {
       key.current ||= crypto.randomUUID();
       const order = await api<TrackedOrder>('orders', {
         items: cart,
-        customer,
-        payment,
+        customer: pickup ? { ...customer, region: 'pickup', address: '' } : customer,
+        payment: pickup && payment === 'cod' ? 'cash' : payment,
         coupon,
         key: key.current,
         quoteRevision: quote.quoteRevision,
@@ -121,7 +126,7 @@ export function Checkout({ cartOnly = false }: { cartOnly?: boolean }) {
       setQuoteAttempt((n) => n + 1);
       showServerErrors(form, e);
       setBusy(false);
-      if (data.shipping.scheduleEnabled) void loadDelivery();
+      if (scheduled) void loadDelivery();
     }
   }
   return (
@@ -230,35 +235,59 @@ export function Checkout({ cartOnly = false }: { cartOnly?: boolean }) {
                         onChange={(e) => setCustomer({ ...customer, phone: e.target.value })}
                       />
                     </label>
-                    <label className="wide">
-                      Địa chỉ nhận hàng
-                      <FormInput
-                        name="address"
-                        fieldLabel="Địa chỉ nhận hàng"
-                        required
-                        minLength={8}
-                        maxLength={300}
-                        autoComplete="street-address"
-                        placeholder="Số nhà, đường, phường/xã"
-                        value={customer.address}
-                        onChange={(e) => setCustomer({ ...customer, address: e.target.value })}
-                      />
-                    </label>
-                    <label className="wide">
-                      Khu vực giao hàng
-                      <FormSelect
-                        name="region"
-                        fieldLabel="Khu vực"
-                        value={customer.region}
-                        onChange={(e) => setCustomer({ ...customer, region: e.target.value })}
-                      >
-                        <option value="hanoi">Hà Nội</option>
-                        <option value="other">Khu vực khác — cần tư vấn</option>
-                      </FormSelect>
-                    </label>
-                    {data.shipping.scheduleEnabled && (
+                    {data.shipping.enabled && data.shipping.pickup?.enabled && (
                       <label className="wide">
-                        Lịch giao hàng (giờ Việt Nam)
+                        Cách nhận hàng
+                        <select
+                          value={pickup ? 'pickup' : 'delivery'}
+                          onChange={(e) => {
+                            setPickup(e.target.value === 'pickup');
+                            setDelivery('');
+                            loadDelivery();
+                          }}
+                        >
+                          <option value="delivery">Giao tận nơi</option>
+                          <option value="pickup">Nhận tại quầy · miễn phí</option>
+                        </select>
+                      </label>
+                    )}
+                    {pickup ? (
+                      <p className="wide">
+                        Nhận tại {data.shipping.pickup?.address} · Mang mã đơn và xác nhận số điện thoại khi đến lấy.
+                      </p>
+                    ) : (
+                      <>
+                        <label className="wide">
+                          Địa chỉ nhận hàng
+                          <FormInput
+                            name="address"
+                            fieldLabel="Địa chỉ nhận hàng"
+                            required
+                            minLength={8}
+                            maxLength={300}
+                            autoComplete="street-address"
+                            placeholder="Số nhà, đường, phường/xã"
+                            value={customer.address}
+                            onChange={(e) => setCustomer({ ...customer, address: e.target.value })}
+                          />
+                        </label>
+                        <label className="wide">
+                          Khu vực giao hàng
+                          <FormSelect
+                            name="region"
+                            fieldLabel="Khu vực"
+                            value={customer.region}
+                            onChange={(e) => setCustomer({ ...customer, region: e.target.value })}
+                          >
+                            <option value="hanoi">Hà Nội</option>
+                            <option value="other">Khu vực khác — cần tư vấn</option>
+                          </FormSelect>
+                        </label>
+                      </>
+                    )}
+                    {scheduled && (
+                      <label className="wide">
+                        {pickup ? 'Lịch nhận tại quầy' : 'Lịch giao hàng'} (giờ Việt Nam)
                         <FormSelect
                           name="delivery"
                           fieldLabel="Lịch giao hàng"
@@ -308,8 +337,12 @@ export function Checkout({ cartOnly = false }: { cartOnly?: boolean }) {
                   <label className="radio-card">
                     <input type="radio" name="payment" checked={payment === 'cod'} onChange={() => setPayment('cod')} />
                     <span>
-                      <strong>Thanh toán khi nhận hàng (COD)</strong>
-                      <small>Cửa hàng sẽ liên hệ xác nhận đơn trước khi giao.</small>
+                      <strong>{pickup ? 'Tiền mặt khi lấy hàng' : 'Thanh toán khi nhận hàng (COD)'}</strong>
+                      <small>
+                        {pickup
+                          ? 'Chỉ thanh toán khi nhận tại quầy.'
+                          : 'Cửa hàng sẽ liên hệ xác nhận đơn trước khi giao.'}
+                      </small>
                     </span>
                   </label>
                   {data.brand.bankAccount && data.brand.bankName && data.brand.bankHolder ? (
@@ -452,7 +485,7 @@ export function Checkout({ cartOnly = false }: { cartOnly?: boolean }) {
                     busy ||
                     !quote ||
                     quoteBusy ||
-                    (data.shipping.scheduleEnabled && (deliveryLoading || !!deliveryError || !options.length))
+                    (scheduled && (deliveryLoading || !!deliveryError || !options.length))
                   }
                 >
                   {busy
@@ -700,7 +733,14 @@ function PaymentDetails({ order }: { order: TrackedOrder }) {
     <>
       {order.delivery && (
         <p>
-          Lịch giao: {order.delivery.date} · {order.delivery.slot} (giờ Việt Nam)
+          {order.pickupAddress || 'Lịch giao'}: {order.delivery.date} · {order.delivery.slot} (giờ Việt Nam)
+        </p>
+      )}
+      {order.pickupAddress && order.payment === 'cash' && order.status !== 'cancelled' && (
+        <p>
+          {order.paymentStatus === 'unpaid'
+            ? 'Thanh toán tiền mặt khi đến lấy. Mang theo mã đơn và xác nhận số điện thoại.'
+            : statusLabels[order.paymentStatus]}
         </p>
       )}
       {order.payment === 'bank' && (

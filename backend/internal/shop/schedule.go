@@ -3,8 +3,38 @@ package shop
 import (
 	"fmt"
 	"sort"
+	"strings"
 	"time"
 )
+
+const pickupPrefix = "Nhận tại quầy · "
+
+func pickupConfig(cfg Object) Object {
+	p := obj(cfg["pickup"])
+	c := clean(cfg)
+	c["scheduleEnabled"] = yes(p["enabled"])
+	c["slots"] = []Object{{"label": pickupPrefix + str(p["start"]) + "–" + str(p["end"]), "start": p["start"], "capacity": p["capacity"]}}
+	return c
+}
+func effectiveSlot(cfg Object, date string, base Object) (Object, bool) {
+	slot := clean(base)
+	closed := false
+	for _, x := range list(cfg["exceptions"]) {
+		if x["date"] != date || str(x["slot"]) != "" && x["slot"] != base["label"] {
+			continue
+		}
+		if yes(x["closed"]) {
+			closed = true
+			continue
+		}
+		for _, k := range []string{"capacity", "boxLimit"} {
+			if x[k] != nil {
+				slot[k] = x[k]
+			}
+		}
+	}
+	return slot, closed
+}
 
 type shiftKey struct{ date, slot string }
 type load struct {
@@ -50,8 +80,19 @@ func scheduleImpact(s State, next Object, now time.Time) Object {
 		}
 		before := find(old, "slots", "label", k.slot)
 		after := find(next, "slots", "label", k.slot)
+		if strings.HasPrefix(k.slot, pickupPrefix) {
+			before = find(pickupConfig(old), "slots", "label", k.slot)
+			after = find(pickupConfig(next), "slots", "label", k.slot)
+			if obj(old["pickup"])["address"] != obj(next["pickup"])["address"] {
+				after = nil
+			}
+		}
 		if before == nil && after == nil {
 			continue
+		}
+		closed := false
+		if after != nil {
+			after, closed = effectiveSlot(next, k.date, after)
 		}
 		reason := ""
 		switch {
@@ -59,6 +100,8 @@ func scheduleImpact(s State, next Object, now time.Time) Object {
 			reason = "Không thể xóa hoặc đổi tên ca."
 		case before != nil && before["start"] != after["start"]:
 			reason = "Không thể đổi giờ ca."
+		case closed:
+			continue // No new bookings. Check capacity again when reopening.
 		case num(after["capacity"]) < float64(n.orders) || num(after["boxLimit"]) > 0 && num(after["boxLimit"]) < n.boxes:
 			reason = "Hạn mức thấp hơn lượng đã nhận."
 		}

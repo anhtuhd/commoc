@@ -46,7 +46,9 @@ export const channels: Record<string, string> = {
 };
 export const source = (o: Sale) =>
   o.ops?.channel && o.ops.channel !== 'web'
-    ? channels[o.ops.channel]
+    ? o.ops.channel === 'pickup'
+      ? 'Đặt trước tại quầy'
+      : channels[o.ops.channel]
     : o.utm && o.utm !== 'direct'
       ? 'Website · ' + o.utm
       : 'Website';

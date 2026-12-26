@@ -442,16 +442,20 @@ function OrderEditor({ o, role, save }: { o: Omit<Order, 'key' | 'fingerprint'>;
   const refunded = o.paymentStatus === 'refunded';
   const recordingRefund = !refunded && paymentStatus === 'refunded';
   const cancelling = status === 'cancelled' && o.status !== 'cancelled';
-  const counter = o.ops?.channel === 'counter';
-  const steps =
-    counter && ['new', 'confirmed', 'preparing'].includes(o.status)
+  const collect = o.ops?.channel === 'pickup';
+  const counter = collect || o.ops?.channel === 'counter';
+  const steps = collect
+    ? o.status === 'preparing'
+      ? ['completed', 'cancelled']
+      : nextStatuses[o.status] || []
+    : counter && ['new', 'confirmed', 'preparing'].includes(o.status)
       ? ['completed', 'cancelled']
       : nextStatuses[o.status] || [];
   const statuses = [o.status, ...steps.filter((s) => !refunded || s === 'cancelled')];
   const canRefund = o.paymentStatus === 'paid' && (status === 'cancelled' || o.status === 'completed');
   const payments = [o.paymentStatus];
   if (!refunded && o.status !== 'cancelled') {
-    if (o.paymentStatus === 'unpaid') payments.push('paid');
+    if (o.paymentStatus === 'unpaid' && !(collect && o.payment === 'cash')) payments.push('paid');
     else if (
       role === 'owner' &&
       !o.sepayTransactionId &&
@@ -469,17 +473,22 @@ function OrderEditor({ o, role, save }: { o: Omit<Order, 'key' | 'fingerprint'>;
       setError('Nhập lý do và mã tham chiếu của chứng từ hoàn tiền.');
       return;
     }
-    if (cancelling && o.status === 'delivery_failed' && !restock) {
+    if (cancelling && (o.status === 'delivery_failed' || (collect && o.status === 'preparing')) && !restock) {
       setError('Cần xác nhận cách xử lý hàng hoàn.');
       return;
     }
-    const question = recordingRefund
-      ? 'Bạn đã hoàn tiền cho khách và kiểm tra chứng từ? Hệ thống chỉ ghi nhận việc hoàn tiền.'
-      : cancelling
-        ? restock === 'no'
-          ? 'Hủy đơn mà không nhập lại kho? Hệ thống không tự hoàn tiền.'
-          : 'Hủy đơn và trả lại tồn kho? Hệ thống không tự hoàn tiền.'
-        : '';
+    const handover = collect && status === 'completed' && o.status === 'preparing';
+    const question = handover
+      ? o.payment === 'cash'
+        ? 'Đã kiểm tra mã đơn, số điện thoại và thu đủ ' + money(o.total) + ' tiền mặt?'
+        : 'Đã kiểm tra mã đơn và số điện thoại? Đã chuyển khoản, không thu thêm tiền.'
+      : recordingRefund
+        ? 'Bạn đã hoàn tiền cho khách và kiểm tra chứng từ? Hệ thống chỉ ghi nhận việc hoàn tiền.'
+        : cancelling
+          ? restock === 'no'
+            ? 'Hủy đơn mà không nhập lại kho? Hệ thống không tự hoàn tiền.'
+            : 'Hủy đơn và trả lại tồn kho? Hệ thống không tự hoàn tiền.'
+          : '';
     if (question && !confirm(question)) return;
     lock.current = true;
     setPending(true);
@@ -487,6 +496,7 @@ function OrderEditor({ o, role, save }: { o: Omit<Order, 'key' | 'fingerprint'>;
     setError('');
     try {
       await save('order', {
+        handover,
         id: o.id,
         status,
         paymentStatus,
@@ -523,7 +533,7 @@ function OrderEditor({ o, role, save }: { o: Omit<Order, 'key' | 'fingerprint'>;
       <div className="order-body">
         {o.delivery && (
           <p>
-            Giao: {o.delivery.date} · {o.delivery.slot} (giờ Việt Nam)
+            {collect ? 'Nhận tại quầy' : 'Giao'}: {o.delivery.date} · {o.delivery.slot} (giờ Việt Nam)
           </p>
         )}
         {o.paymentExpiresAt && (
@@ -554,6 +564,20 @@ function OrderEditor({ o, role, save }: { o: Omit<Order, 'key' | 'fingerprint'>;
             Lần {n + 1} · {new Date(f.at).toLocaleString('vi-VN')} · {f.reason}
           </p>
         ))}
+        {collect && (
+          <p>
+            {o.ops?.handover
+              ? 'Đã bàn giao · ' +
+                o.ops.handover.by +
+                ' · ' +
+                new Date(o.ops.handover.at).toLocaleString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh' })
+              : o.status === 'cancelled'
+                ? 'Đã hủy'
+                : o.status === 'preparing'
+                  ? 'Chờ khách đến lấy'
+                  : 'Đặt trước tại quầy'}
+          </p>
+        )}
         {o.ops?.gift && (
           <p>
             Quà V{o.ops.gift.version} · {o.ops.gift.boxes} hộp · {o.ops.gift.pack} · Thiệp {o.ops.gift.card}
@@ -575,7 +599,7 @@ function OrderEditor({ o, role, save }: { o: Omit<Order, 'key' | 'fingerprint'>;
             >
               {statuses.map((s) => (
                 <option value={s} key={s}>
-                  {statusLabels[s]}
+                  {collect && s === 'completed' ? 'Xác nhận bàn giao' : statusLabels[s]}
                 </option>
               ))}
             </select>
@@ -622,7 +646,7 @@ function OrderEditor({ o, role, save }: { o: Omit<Order, 'key' | 'fingerprint'>;
               <input value={failure} maxLength={500} onChange={(e) => setFailure(e.target.value)} />
             </label>
           )}
-          {cancelling && o.status === 'delivery_failed' && (
+          {cancelling && (o.status === 'delivery_failed' || (collect && o.status === 'preparing')) && (
             <label>
               Hàng hoàn
               <select value={restock} onChange={(e) => setRestock(e.target.value)}>

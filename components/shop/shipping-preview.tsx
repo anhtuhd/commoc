@@ -36,7 +36,7 @@ export function ShippingPreview({ form }: { form: ShopState['shipping'] }) {
     setImpact(undefined);
     try {
       setImpact(await api<Impact>('shipping-impact', form));
-      setRows(await api<Row[]>('shipping-preview', { ...form, scheduleEnabled: true }));
+      setRows(await api<Row[]>('shipping-preview', { ...form, scheduleEnabled: !!form.slots?.length }));
     } catch (e) {
       setError(errorMessage(e));
     } finally {
@@ -56,11 +56,16 @@ export function ShippingPreview({ form }: { form: ShopState['shipping'] }) {
       <h3>Xem thử 7 ngày · Giờ Việt Nam</h3>
       <p>
         {!form.scheduleEnabled && 'Lịch đang tắt trong bản nháp. '}
-        {!form.slots?.length
+        {!form.slots?.length && !form.pickup?.enabled
           ? 'Thêm ít nhất một khung giao để xem thử.'
           : 'Mô phỏng khi bật lịch theo cấu hình bên trên. Chỉ lưu khi đã kiểm tra giờ và sức nhận.'}
       </p>
-      <button type="button" className="button outline" disabled={busy || !form.slots?.length} onClick={preview}>
+      <button
+        type="button"
+        className="button outline"
+        disabled={busy || (!form.slots?.length && !form.pickup?.enabled)}
+        onClick={preview}
+      >
         {busy ? 'Đang tính…' : 'Xem thử lịch giao'}
       </button>
       {error && <p role="alert">{error}</p>}

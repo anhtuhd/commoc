@@ -31,6 +31,11 @@ export function ShippingSettings({
     }),
     [error, setError] = useState(''),
     [busy, setBusy] = useState(false);
+  const exceptions = form.exceptions || [];
+  const point = form.pickup;
+  function setException(i: number, x: Partial<(typeof exceptions)[number]>) {
+    setForm({ ...form, exceptions: exceptions.map((r, n) => (n === i ? { ...r, ...x } : r)) });
+  }
   const field = (
     key: 'fee' | 'freeFrom' | 'paymentMinutes' | 'leadHours' | 'maxDays',
     label: string,
@@ -161,6 +166,144 @@ export function ShippingSettings({
       >
         Thêm khung giao
       </button>
+      {vps && (
+        <>
+          <h3>Ngày nghỉ và hạn mức riêng</h3>
+          <p>
+            Ngày nghỉ toàn cửa hàng chặn cả giao hàng và nhận tại quầy. Đơn cũ vẫn giữ lịch. Để trống hạn mức để dùng
+            mức chuẩn.
+          </p>
+          {exceptions.map((x, i) => (
+            <fieldset key={i}>
+              <legend>Ngoại lệ {i + 1}</legend>
+              <label>
+                Ngày áp dụng
+                <input
+                  required
+                  type="date"
+                  value={x.date}
+                  onChange={(e) => setException(i, { date: e.target.value })}
+                />
+              </label>
+              <label>
+                Ca áp dụng
+                <select
+                  value={x.slot || ''}
+                  onChange={(e) =>
+                    setException(i, {
+                      slot: e.target.value || undefined,
+                      closed: true,
+                      capacity: undefined,
+                      boxLimit: undefined,
+                    })
+                  }
+                >
+                  <option value="">Toàn cửa hàng</option>
+                  {form.slots.map((s, n) => (
+                    <option key={n}>{s.label}</option>
+                  ))}
+                </select>
+              </label>
+              {x.slot && (
+                <label>
+                  <input
+                    type="checkbox"
+                    checked={x.closed}
+                    onChange={(e) => setException(i, { closed: e.target.checked })}
+                  />
+                  Đóng ca
+                </label>
+              )}
+              {!x.closed &&
+                (['capacity', 'boxLimit'] as const).map((k) => (
+                  <label key={k}>
+                    {k === 'capacity' ? 'Giới hạn đơn' : 'Giới hạn hộp'}
+                    <input
+                      type="number"
+                      min={1}
+                      max={k === 'capacity' ? 1000 : 10000}
+                      value={x[k] ?? ''}
+                      onChange={(e) => setException(i, { [k]: e.target.value ? Number(e.target.value) : undefined })}
+                    />
+                  </label>
+                ))}
+              <button
+                type="button"
+                onClick={() => setForm({ ...form, exceptions: exceptions.filter((_, n) => n !== i) })}
+              >
+                Xóa ngoại lệ
+              </button>
+            </fieldset>
+          ))}
+          <button
+            type="button"
+            className="button outline"
+            disabled={exceptions.length >= 120}
+            onClick={() => setForm({ ...form, exceptions: [...exceptions, { date: '', closed: true }] })}
+          >
+            Thêm ngoại lệ
+          </button>
+          <h3>Đặt trước nhận tại quầy</h3>
+          {point ? (
+            <fieldset>
+              <legend>Một điểm nhận · giờ Việt Nam</legend>
+              <label>
+                <input
+                  type="checkbox"
+                  checked={point.enabled}
+                  onChange={(e) => setForm({ ...form, pickup: { ...point, enabled: e.target.checked } })}
+                />
+                Mở nhận tại quầy
+              </label>
+              <label>
+                Địa chỉ nhận tại quầy
+                <input
+                  required
+                  minLength={8}
+                  maxLength={80}
+                  value={point.address}
+                  onChange={(e) => setForm({ ...form, pickup: { ...point, address: e.target.value } })}
+                />
+              </label>
+              {(['start', 'end'] as const).map((k) => (
+                <label key={k}>
+                  {k === 'start' ? 'Bắt đầu trực' : 'Kết thúc trực'}
+                  <input
+                    type="time"
+                    required
+                    value={point[k]}
+                    onChange={(e) => setForm({ ...form, pickup: { ...point, [k]: e.target.value } })}
+                  />
+                </label>
+              ))}
+              <label>
+                Lượt nhận mỗi ngày
+                <input
+                  type="number"
+                  min={1}
+                  max={1000}
+                  required
+                  value={point.capacity}
+                  onChange={(e) => setForm({ ...form, pickup: { ...point, capacity: Number(e.target.value) } })}
+                />
+              </label>
+              <button type="button" onClick={() => setForm({ ...form, pickup: undefined })}>
+                Xóa điểm nhận
+              </button>
+            </fieldset>
+          ) : (
+            <button
+              type="button"
+              className="button outline"
+              onClick={() =>
+                setForm({ ...form, pickup: { enabled: false, address: '', start: '09:00', end: '11:00', capacity: 1 } })
+              }
+            >
+              Thiết lập điểm nhận
+            </button>
+          )}
+        </>
+      )}
       {vps && <ShippingPreview key={JSON.stringify(form)} form={form} />}
       {vps && (
         <button

@@ -187,6 +187,14 @@ func (a *App) adminAction(s State, path string, b Object, user string) (any, err
 		o := find(s, "orders", "id", str(b["id"]))
 		refund := b["paymentStatus"] == "refunded" && o["paymentStatus"] != "refunded"
 		r := role(s, user)
+		collect := obj(o["ops"])["channel"] == "pickup"
+		handover := collect && b["status"] == "completed" && yes(b["handover"]) && r != "accountant"
+		if handover && o["status"] == "completed" {
+			return Object{"ok": true}, nil
+		}
+		if handover && o["payment"] == "cash" {
+			b["paymentStatus"] = "paid"
+		}
 		if r == "accountant" {
 			if o == nil || o["status"] != b["status"] || (o["paymentStatus"] != b["paymentStatus"] && !(o["paymentStatus"] == "unpaid" && b["paymentStatus"] == "paid")) {
 				return nil, fail("Kế toán chỉ được xác nhận thanh toán.")
@@ -199,12 +207,15 @@ func (a *App) adminAction(s State, path string, b Object, user string) (any, err
 			if r == "staff" {
 				delete(b, "actualFee")
 			}
-			if o == nil || o["paymentStatus"] != b["paymentStatus"] {
+			if o == nil || !handover && o["paymentStatus"] != b["paymentStatus"] {
 				return nil, fail("Chỉ chủ cửa hàng được đối soát thanh toán.")
 			}
 		}
 		if e := changeOrder(s, b); e != nil {
 			return nil, e
+		}
+		if handover {
+			obj(o["ops"])["handover"] = Object{"by": actor(s, user), "at": nowISO()}
 		}
 		if refund {
 			o["refundedBy"] = user

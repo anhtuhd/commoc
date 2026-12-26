@@ -145,3 +145,18 @@ Chủ cửa hàng và quản lý xem Tổng quan. Bán hàng xem Đơn hàng, b�
 - Theo ngày Việt Nam, chỉ lấy phiên bản báo giá mới nhất chưa chuyển đơn. Một báo giá có thể vừa hết hạn hôm nay vừa chờ duyệt. Bản sơ bộ không chờ duyệt. Hẹn chỉ hiện khi còn đồng ý liên hệ.
 - Bếp xem ca chưa xong đến hôm nay và đơn chưa xếp ca. Kho xem lô còn hàng đã quá hạn hoặc hết hạn hôm nay, ngày mai. Lô thử tách khỏi lô chính thức.
 - COD đã thu chưa khớp dùng ngày giao hiện hành, thiếu ngày giao mới dùng ngày tạo. Không tự ghi nhận tiền, gửi nhắc hay tạo việc mới khi mở danh sách.
+
+## V1.10B · Ngày nghỉ và hạn mức theo ca
+
+Trong Giao hàng → Thêm ngoại lệ, chọn ngày theo giờ Việt Nam. Toàn cửa hàng đóng cả giao hàng và nhận tại quầy. Chọn riêng một ca để đóng ca hoặc bỏ chọn Đóng ca và nhập hạn mức đơn, hộp hoặc cả hai. Để trống một hạn mức để giữ mức chuẩn. Ngày nghỉ toàn cửa hàng luôn ưu tiên. Không tạo hai ngoại lệ trùng ngày và ca. Có thể lưu tối đa 120 ngoại lệ, cần dọn các ngày cũ khi không còn đơn liên quan.
+
+Xem thử hiển thị 7 ngày kể cả ca nghỉ. Ngoại lệ không tự mở ngày nằm ngoài thời gian mở lịch hoặc bỏ qua giờ chốt. Khi đóng, cửa hàng vẫn cần xử lý các đơn đã nhận. Khi mở lại hoặc xóa ngoại lệ, máy chủ kiểm tra hạn mức mới với các đơn hiện có. Báo giá và mô phỏng không giữ chỗ.
+
+## V1.11 · Thử một điểm nhận tại quầy
+
+Mặc định tắt. Chủ cửa hàng hoặc quản lý vào Giao hàng → Thiết lập điểm nhận, nhập địa chỉ, giờ bắt đầu và kết thúc trong cùng ngày, số lượt mỗi ngày. Điểm nhận có một ca mỗi ngày, dùng thời gian chuẩn bị và số ngày mở lịch chung. Chỉ bật sau khi xác nhận người trực và chạy thử. Muốn tạm dừng thì bỏ chọn Mở nhận tại quầy, giữ nguyên điểm nhận cho các đơn cũ.
+
+1. Khách chọn Nhận tại quầy, ngày và giờ. Không tính phí giao. Tồn và hạn sử dụng kiểm theo ngày lấy. Đơn không dùng lượt giao tận nơi. Bán trực tiếp POS vẫn là quy trình riêng.
+2. Nhân viên xác nhận đơn. Chỉ chuẩn bị đơn chuyển khoản sau khi xác minh đã thu. Nếu tiền đến muộn, kiểm tra đối soát và tồn trước khi xử lý, không tự khôi phục đơn hủy.
+3. Đối chiếu mã đơn, số điện thoại và hàng thực tế. Với tiền mặt, thu đủ tiền trước khi chọn Xác nhận bàn giao và Cập nhật đơn. Đã chuyển khoản thì không thu thêm. Hệ thống lưu người và giờ bàn giao. Báo cáo → Nhận tại quầy tổng hợp theo ngày bàn giao, tách tiền mặt và chuyển khoản khỏi COD.
+4. Khách không đến lấy thì liên hệ, ghi lý do vào ghi chú và xử lý hủy thủ công nếu cần. Trước chuẩn bị, hệ thống trả tồn. Sau chuẩn bị, bắt buộc chọn có thể nhập lại hay không. Hàng hỏng không nhập lại. Chủ cửa hàng xử lý hoàn tiền thực tế rồi ghi chứng từ theo quy trình hiện có.

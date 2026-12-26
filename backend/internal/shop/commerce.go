@@ -24,7 +24,11 @@ func quoteCart(s State, b Object, pos bool) (Object, error) {
 		return nil, fail("Cửa hàng đang tạm dừng nhận đơn trực tuyến.")
 	}
 	cfg := obj(s["shipping"])
-	if !pos && (!yes(cfg["enabled"]) || str(b["region"]) != "hanoi") {
+	collect := !pos && b["region"] == "pickup"
+	if collect && (!yes(cfg["enabled"]) || !yes(obj(cfg["pickup"])["enabled"])) {
+		return nil, fail("Chưa mở nhận tại quầy.")
+	}
+	if !pos && !collect && (!yes(cfg["enabled"]) || str(b["region"]) != "hanoi") {
 		return nil, fail("Khu vực này cần liên hệ để báo phí giao hàng.")
 	}
 	input := list(b["items"])
@@ -63,6 +67,9 @@ func quoteCart(s State, b Object, pos bool) (Object, error) {
 		subtotal += n * price
 	}
 	shipping := num(cfg["fee"])
+	if collect {
+		shipping = 0
+	}
 	if subtotal >= num(cfg["freeFrom"]) {
 		shipping = 0
 	}
@@ -87,6 +94,9 @@ func quoteCart(s State, b Object, pos bool) (Object, error) {
 		}
 	}
 	result := Object{"items": items, "subtotal": subtotal, "shipping": shipping, "discount": discount, "total": subtotal + shipping - discount, "coupon": code}
+	if collect {
+		result["pickupAddress"] = obj(cfg["pickup"])["address"]
+	}
 	sum := sha256.Sum256(encoded(result))
 	result["quoteRevision"] = hex.EncodeToString(sum[:])
 	return result, nil
@@ -186,7 +196,11 @@ func scheduleRows(s State, c Object, now time.Time, preview bool) []Object {
 	}
 	for d := 0; d < limit; d++ {
 		date := midnight.AddDate(0, 0, d).Format("2006-01-02")
-		for _, slot := range list(c["slots"]) {
+		for _, base := range list(c["slots"]) {
+			slot, closed := effectiveSlot(c, date, base)
+			if closed && !preview {
+				continue
+			}
 			at, _ := time.Parse(time.RFC3339, date+"T"+str(slot["start"])+":00+07:00")
 			late := at.Before(now.Add(time.Duration(lead) * time.Hour))
 			if late && !preview {
@@ -203,6 +217,10 @@ func scheduleRows(s State, c Object, now time.Time, preview bool) []Object {
 				left := max(0, num(slot["capacity"])-float64(used))
 				status := "Còn chỗ"
 				switch {
+				case closed:
+					status = "Nghỉ"
+					row["remaining"] = 0
+					row["boxesLeft"] = 0
 				case d >= days:
 					status = "Chưa mở"
 				case late:
@@ -237,6 +255,13 @@ func placeCart(s State, b Object, operator string) (Object, error) {
 	pos := operator != ""
 	counter := pos && b["channel"] == "counter"
 	c := clean(obj(b["customer"]))
+	collect := !pos && c["region"] == "pickup"
+	if collect {
+		c["address"] = "Nhận tại quầy · " + str(obj(obj(s["shipping"])["pickup"])["address"])
+		if !contains([]string{"cash", "bank"}, str(b["payment"])) {
+			return nil, fail("Chọn thanh toán tại quầy hoặc chuyển khoản.")
+		}
+	}
 	if pos {
 		c["region"] = "hanoi"
 	}
@@ -255,10 +280,13 @@ func placeCart(s State, b Object, operator string) (Object, error) {
 	if counter && payment != "cash" && payment != "bank" {
 		return nil, fail("Chọn tiền mặt hoặc chuyển khoản.")
 	}
-	if (!contains([]string{"cod", "bank"}, payment) && !(counter && payment == "cash")) || len(str(b["key"])) < 16 || len(key) > 100 {
+	if (!contains([]string{"cod", "bank"}, payment) && !((counter || collect) && payment == "cash")) || len(str(b["key"])) < 16 || len(key) > 100 {
 		return nil, fail("Phương thức thanh toán hoặc mã yêu cầu không hợp lệ.")
 	}
 	payload := Object{"items": b["items"], "customer": c, "payment": payment, "coupon": str(b["coupon"]), "delivery": b["delivery"]}
+	if collect {
+		payload["customer"] = clean(c, "address")
+	}
 	if pos {
 		for _, k := range []string{"channel", "manualDiscount", "fee"} {
 			payload[k] = b[k]
@@ -289,8 +317,15 @@ func placeCart(s State, b Object, operator string) (Object, error) {
 		return nil, fail("Cửa hàng chưa bật chuyển khoản. Vui lòng chọn COD.")
 	}
 	var delivery any
-	if !counter && yes(obj(s["shipping"])["scheduleEnabled"]) {
-		for _, v := range deliveryOptions(s, timeNow()) {
+	cfg := obj(s["shipping"])
+	if collect {
+		cfg = pickupConfig(cfg)
+	}
+	if !counter && !collect && !yes(cfg["scheduleEnabled"]) && b["delivery"] != nil {
+		return nil, fail("Lịch đã tắt. Vui lòng kiểm tra lại.")
+	}
+	if collect || !counter && yes(cfg["scheduleEnabled"]) {
+		for _, v := range scheduleRows(s, cfg, timeNow(), false) {
 			if v["date"] == obj(b["delivery"])["date"] && v["slot"] == obj(b["delivery"])["slot"] {
 				delivery = Object{"date": v["date"], "slot": v["slot"]}
 				break
@@ -358,7 +393,11 @@ func placeCart(s State, b Object, operator string) (Object, error) {
 	if counter {
 		ops["actualFee"] = 0
 	}
-	if payment == "cash" {
+	if collect {
+		ops["channel"] = "pickup"
+		ops["actualFee"] = 0
+	}
+	if counter && payment == "cash" {
 		q["paymentStatus"] = "paid"
 		q["status"] = "completed"
 		q["paidAt"] = nowISO()
@@ -418,7 +457,19 @@ func changeOrder(s State, b Object) error {
 	}
 	status, payment := str(b["status"]), str(b["paymentStatus"])
 	counter := obj(o["ops"])["channel"] == "counter"
-	pickup := counter && status == "completed" && payment == "paid" && contains([]string{"new", "confirmed", "preparing"}, str(o["status"]))
+	collect := obj(o["ops"])["channel"] == "pickup"
+	if collect {
+		if num(b["actualFee"]) != 0 || status == "shipping" || status == "delivery_failed" {
+			return fail("Đơn nhận tại quầy không giao tận nơi.")
+		}
+		if o["payment"] == "cash" && payment == "paid" && status != "completed" {
+			return fail("Chỉ thu tiền khi bàn giao.")
+		}
+		if status == "completed" && o["status"] != "completed" && (!yes(b["handover"]) || o["status"] != "preparing" || payment != "paid" || o["payment"] == "bank" && o["paymentStatus"] != "paid") {
+			return fail("Cần chuẩn bị, kiểm tra thanh toán và xác nhận bàn giao.")
+		}
+	}
+	pickup := (counter || collect) && status == "completed" && payment == "paid" && contains([]string{"new", "confirmed", "preparing"}, str(o["status"]))
 	if counter && contains([]string{"shipping", "delivery_failed"}, status) {
 		return fail("Đơn tại quầy không chuyển sang giao hàng.")
 	}
@@ -486,7 +537,7 @@ func changeOrder(s State, b Object) error {
 	}
 	if status == "cancelled" && previousStatus != "cancelled" {
 		restock := true
-		if previousStatus == "delivery_failed" {
+		if previousStatus == "delivery_failed" || collect && previousStatus == "preparing" {
 			v, ok := b["restock"].(bool)
 			if !ok {
 				return fail("Cần xác nhận hàng hoàn có thể nhập lại kho hay không.")

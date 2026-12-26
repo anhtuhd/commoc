@@ -31,6 +31,8 @@ export function buildDay(data: Source, role: string, today = dayVN()) {
   }
   if (manage || role === 'staff') {
     for (const o of data.orders) {
+      if (o.ops?.channel === 'pickup' && o.status === 'preparing')
+        add({ tab: 'orders', id: o.number, group: 'Chờ khách đến lấy', label: o.number + ' · ' + o.delivery?.date });
       if (o.status === 'delivery_failed' || o.status === 'new')
         add({ tab: 'orders', id: o.number, label: o.number, group: o.status === 'new' ? 'Đơn mới' : 'Giao thất bại' });
     }

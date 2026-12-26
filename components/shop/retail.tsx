@@ -238,6 +238,13 @@ export function Reports(
     props.initialDate ? ([props.initialDate, props.initialDate] as [string, string]) : rangeVN('month'),
   );
   const [shift, setShift] = useState('');
+  const pickups = data.orders.filter(
+    (o) =>
+      o.ops?.channel === 'pickup' &&
+      o.ops.handover &&
+      dayVN(o.ops.handover.at) >= from &&
+      dayVN(o.ops.handover.at) <= to,
+  );
   const cod = codReport(data.orders, from, to, shift);
   const shifts = [...new Set(codReport(data.orders, from, to).rows.map((r) => r.shift))];
   async function downloadCOD() {
@@ -337,6 +344,25 @@ export function Reports(
         <p role="alert">Chọn lại khoảng ngày.</p>
       ) : (
         <>
+          <details className="panel">
+            <summary>Nhận tại quầy · {pickups.length} đơn đã bàn giao</summary>
+            <p>Theo ngày bàn giao. Đã loại đơn hoàn tiền khỏi tổng thu.</p>
+            {(['cash', 'bank'] as const).map((method) => (
+              <p key={method}>
+                {method === 'cash' ? 'Tiền mặt' : 'Chuyển khoản'} ·{' '}
+                {money(pickups.filter((o) => o.payment === method && earned(o)).reduce((a, o) => a + o.total, 0))}
+              </p>
+            ))}
+            {pickups.map((o) => (
+              <p key={o.id}>
+                <button className="text-link" onClick={() => props.openOrder(o.number)}>
+                  {o.number}
+                </button>{' '}
+                · {o.ops?.handover?.by} · {dayVN(o.ops!.handover!.at)} · {statusLabels[o.paymentStatus]} ·{' '}
+                {money(o.total)}
+              </p>
+            ))}
+          </details>
           <details open={!!props.initialNumber} className="panel">
             <summary>Đối soát COD · {cod.rows.length} đơn</summary>
             <div className="stack">

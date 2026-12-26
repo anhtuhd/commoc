@@ -90,7 +90,7 @@ export function Packing({
           {rows.map((o) => (
             <div key={o.id}>
               <b>
-                {o.number} · {statusLabels[o.status]}
+                {o.number} · {o.ops?.channel==='pickup'&&o.status==='preparing'?'Chờ khách đến lấy':statusLabels[o.status]}
               </b>
               <p>
                 {o.items

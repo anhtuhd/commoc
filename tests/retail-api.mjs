@@ -99,6 +99,49 @@ assert.equal((await marketing('admin')).orders.length, 0);
 const product = async () => (await owner('admin')).products.find((p) => p.id === 'com-tuoi');
 const p = await product();
 await owner('cost', { ...p, amount: 43210 });
+{
+  const start = await owner('admin');
+  const date = days[1].date;
+  const point = { enabled: true, start: '10:00', end: '13:00', capacity: 1, address: '12 QA Hà Nội' };
+  const draft = {
+    ...preview,
+    pickup: point,
+    scheduleRevision: start.scheduleRevision,
+    exceptions: [
+      { date, slot: 'QA', closed: false, capacity: 4, boxLimit: 11 },
+      { date: days[2].date, closed: true },
+    ],
+  };
+  await manager('shipping-preview', { ...draft, exceptions: [{ date: '2027-02-29', closed: true }] }, 400);
+  await manager('shipping-preview', { ...draft, exceptions: [draft.exceptions[0], draft.exceptions[0]] }, 400);
+  await manager('shipping', draft);
+  const open = await owner('delivery-options');
+  assert.deepEqual(open, await staff('simulation-slots'));
+  assert.equal(open.find((o) => o.date === date).remaining, 4);
+  assert.equal(open.find((o) => o.date === date).boxesLeft, 11);
+  const opts = await owner('pickup-options');
+  assert.ok(![...opts, ...open].some((o) => o.date === days[2].date));
+  const items = [{ id: p.id, quantity: 1 }];
+  const customer = { name: 'QA Pick', phone: '0901234567', region: 'pickup' };
+  const price = await owner('quote', { items, region: 'pickup' });
+  assert.equal(price.shipping, 0);
+  const delivery = opts.find((o) => o.date === date);
+  const body = { items, customer, key: randomUUID(), delivery, payment: 'cash', quoteRevision: price.quoteRevision };
+  await owner('orders', { ...body, delivery: open[0] }, 400);
+  const placed = await owner('orders', body, 201);
+  assert.equal(placed.paymentStatus, 'unpaid');
+  assert.equal(placed.pickupAddress, point.address);
+  assert.deepEqual(open, await owner('delivery-options'));
+  assert.ok(!(await owner('pickup-options')).some((o) => o.date === date));
+  const view = await owner('admin');
+  const booked = view.orders.find((o) => o.number === placed.number);
+  assert.equal(booked.ops.channel, 'pickup');
+  await owner('shipping', { ...start.shipping, scheduleRevision: view.scheduleRevision }, 400);
+  await staff('order', { id: booked.id, status: 'cancelled', paymentStatus: 'unpaid' });
+  assert.equal((await product()).stock, p.stock);
+  await owner('shipping', { ...start.shipping, scheduleRevision: view.scheduleRevision });
+  console.log('PASS dated capacity, holiday, pickup reservation and cancellation');
+}
 await owner('sales-mode', { mode: 'paused' });
 const order = {
   key: randomUUID(),
