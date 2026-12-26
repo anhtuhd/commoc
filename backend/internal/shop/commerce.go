@@ -161,8 +161,10 @@ func priceOptions(p, input Object) ([]Object, string, float64, error) {
 	return snapshot, note, price, nil
 }
 func deliveryOptions(s State, now time.Time) []Object {
+	return scheduleRows(s, obj(s["shipping"]), now, false)
+}
+func scheduleRows(s State, c Object, now time.Time, preview bool) []Object {
 	result := []Object{}
-	c := obj(s["shipping"])
 	if !yes(c["scheduleEnabled"]) {
 		return result
 	}
@@ -177,11 +179,16 @@ func deliveryOptions(s State, now time.Time) []Object {
 	if lead == 0 {
 		lead = 4
 	}
-	for d := 0; d < days; d++ {
+	limit := days
+	if preview {
+		limit = 7
+	}
+	for d := 0; d < limit; d++ {
 		date := midnight.AddDate(0, 0, d).Format("2006-01-02")
 		for _, slot := range list(c["slots"]) {
 			at, _ := time.Parse(time.RFC3339, date+"T"+str(slot["start"])+":00+07:00")
-			if at.Before(now.Add(time.Duration(lead) * time.Hour)) {
+			late := at.Before(now.Add(time.Duration(lead) * time.Hour))
+			if late && !preview {
 				continue
 			}
 			used := 0
@@ -191,7 +198,19 @@ func deliveryOptions(s State, now time.Time) []Object {
 					used++
 				}
 			}
-			if float64(used) < num(slot["capacity"]) {
+			if preview {
+				left := max(0, num(slot["capacity"])-float64(used))
+				status := "Còn chỗ"
+				switch {
+				case d >= days:
+					status = "Chưa mở"
+				case late:
+					status = "Quá giờ chốt"
+				case left == 0:
+					status = "Đã đầy"
+				}
+				result = append(result, Object{"date": date, "slot": slot["label"], "start": slot["start"], "remaining": left, "used": used, "status": status})
+			} else if float64(used) < num(slot["capacity"]) {
 				result = append(result, Object{"date": date, "slot": slot["label"], "remaining": num(slot["capacity"]) - float64(used)})
 			}
 		}

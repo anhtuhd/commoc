@@ -146,6 +146,25 @@ func (a *App) store(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	user := a.user(r)
+	// Preview must never expire pending orders or save a draft.
+	if path == "shipping-preview" {
+		s, err := a.DB.Read(r.Context())
+		if err != nil {
+			errorReply(w, err)
+			return
+		}
+		if err = requireRole(s, user, "owner", "manager"); err != nil {
+			errorReply(w, err)
+			return
+		}
+		cfg, err := validate("shipping", b)
+		if err != nil {
+			errorReply(w, err)
+			return
+		}
+		jsonReply(w, scheduleRows(s, cfg, timeNow(), true), 200)
+		return
+	}
 	v, e := a.DB.Update(r.Context(), true, func(s State, tx pgx.Tx) (any, error) {
 		switch path {
 		case "notification-retry":

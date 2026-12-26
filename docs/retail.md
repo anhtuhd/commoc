@@ -1,4 +1,4 @@
-# Cốm Mộc Vị · Vận hành đến V1.3A trên Oracle
+# Cốm Mộc Vị · Vận hành đến V1.6A trên Oracle
 
 ## Trước khi nhận đơn
 
@@ -79,7 +79,7 @@ Vào Quản trị → Nguyên liệu & mẻ. Sổ dùng khóa mill trong setting
 
 ## V1.4 · Báo giá quà tặng
 
-1. Bật lịch giao và cấu hình sức nhận theo ca trước khi lập báo giá. Trong Tư vấn & hỗ trợ, chọn yêu cầu tư vấn hoặc báo giá rồi nhấn Lập báo giá quà tặng. Với sản phẩm chỉ nhận tư vấn, chọn các món niêm yết cấu thành hộp. Giá tính theo số lượng từng món và tùy chọn, số hộp dùng để đóng gói. Giới hạn hiện tại của POS là 99 đơn vị mỗi sản phẩm.
+1. Bật lịch giao và cấu hình sức nhận theo ca trước khi trình duyệt báo giá. Trong Tư vấn & hỗ trợ, chọn yêu cầu tư vấn hoặc báo giá rồi nhấn Lập báo giá quà tặng. Với sản phẩm chỉ nhận tư vấn, chọn các món niêm yết cấu thành hộp. Giá tính theo số lượng từng món và tùy chọn, số hộp dùng để đóng gói. Giới hạn hiện tại của POS là 99 đơn vị mỗi sản phẩm.
 2. Điền quy cách, thiệp, ngày hết hiệu lực theo giờ Việt Nam, người nhận, một địa chỉ tại Hà Nội, ca giao, phí, ưu đãi và COD hoặc chuyển khoản. Kiểm tra tổng tiền rồi lưu nháp. Không giữ hàng hoặc giữ ca. Bản mới thay quyền chuyển đơn của bản trước, vẫn xem được lịch sử.
 3. Chủ cửa hàng hoặc quản lý duyệt. Sau khi khách đồng ý, nhân viên xác nhận Chuyển thành đơn. Hệ thống kiểm tra lại phiên bản, hạn, giá, tồn và ca trong giao dịch đặt hàng. Nếu thay đổi, lập lại báo giá. Xem mã đơn tại báo giá và xử lý thanh toán như đơn giao thông thường. Không nhận cọc hay chia nhiều địa chỉ.
 4. Tỷ lệ chuyển đổi tính theo số yêu cầu đã tạo đơn trên tổng yêu cầu có báo giá, mỗi yêu cầu tính một lần kể cả khi có nhiều phiên bản. Đây là chỉ số tạo đơn, không phải doanh thu. Các phiên bản lưu trong yêu cầu tư vấn trên PostgreSQL.
@@ -89,3 +89,13 @@ Vào Quản trị → Nguyên liệu & mẻ. Sổ dùng khóa mill trong setting
 Trong Khách hàng, mở lịch sử rồi chọn Đặt lại. POS sao chép món còn bán, cảnh báo giá và quy cách thay đổi, bỏ lựa chọn không còn hợp lệ. Đối chiếu cảnh báo và địa chỉ, chọn lại ca giao, ưu đãi và phương thức thanh toán. Kiểm tra tổng tiền và xác nhận trước khi tạo đơn mới. Không kế thừa trạng thái thanh toán cũ.
 
 Tỷ lệ mua lại nhóm theo điện thoại, dùng ngày tạo của đơn hoàn tất đã thanh toán, loại đơn hoàn tiền. Chỉ tính khách đã đủ 30 ngày kể từ đơn đầu, đếm lần thứ hai trong 30 ngày đó. Danh sách chăm sóc chỉ hiển thị hồ sơ đã đồng ý liên hệ. Bỏ chọn đồng ý và lưu hồ sơ để rút khỏi danh sách. Không tự gửi tin.
+
+## V1.5.1 · Xem thử lịch giao
+
+Chủ cửa hàng và quản lý vào Giao hàng, thêm hoặc chỉnh ca, chọn Xem thử lịch giao. Bảng mô phỏng 7 ngày theo giờ Việt Nam, kể cả khi lịch đang tắt. Ngày ngoài khoảng nhận đơn có nhãn Chưa mở. Các đơn chưa hủy được tính theo ngày và tên ca. Đổi tên ca có thể khiến đơn cũ không khớp, cần đối chiếu trước khi lưu. Chỉ Lưu cấu hình mới áp dụng thay đổi cho khách web. Xem thử không giữ chỗ.
+
+## V1.6A · Báo giá khi chưa có lịch
+
+Trong Tư vấn & hỗ trợ, lập báo giá như V1.4. Để trống ca nếu chưa chốt ngày, nhập người nhận và địa chỉ dự kiến, kiểm tra tổng rồi lưu ước tính sơ bộ. Giá dựa trên món đang bán và tồn hiện tại. Không duyệt hay tạo đơn từ ước tính. Khi đã có ca, chọn Sao chép phiên bản, kiểm lại người nhận, tùy chọn, phí, ưu đãi, hạn và giá mới. Chọn ca rồi lưu nháp để duyệt. Lưu phiên bản mới sẽ thay quyền chuyển đơn của phiên bản cũ. Không thể sửa báo giá đã tạo đơn.
+
+Chọn In / Lưu PDF trên từng phiên bản để mở bản dành cho khách. Cho phép cửa sổ in nếu trình duyệt chặn. Chọn khổ A4, đích Lưu dưới dạng PDF, kiểm tra phiên bản, nhãn sơ bộ hoặc hết hạn và tổng tiền. Bản in gồm người nhận, địa chỉ, điện thoại và thiệp. Chỉ chia sẻ với đúng người nhận. Ghi chú nội bộ và giá vốn không đưa vào bản in.

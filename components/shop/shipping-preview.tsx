@@ -1,0 +1,66 @@
+'use client';
+import { useState } from 'react';
+import type { ShopState } from '../../lib/shop/types';
+import { api, errorMessage } from './context';
+
+type Row = { date: string; slot: string; start: string; status: string; used: number; remaining: number };
+export function ShippingPreview({ form }: { form: ShopState['shipping'] }) {
+  const [rows, setRows] = useState<Row[]>([]),
+    [busy, setBusy] = useState(false),
+    [error, setError] = useState('');
+  async function preview() {
+    setBusy(true);
+    setError('');
+    setRows([]);
+    try {
+      setRows(await api<Row[]>('shipping-preview', { ...form, scheduleEnabled: true }));
+    } catch (e) {
+      setError(errorMessage(e));
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <section className="stack">
+      <h3>Xem thử 7 ngày · Giờ Việt Nam</h3>
+      <p>
+        {!form.scheduleEnabled && 'Lịch đang tắt trong bản nháp. '}
+        {!form.slots?.length
+          ? 'Thêm ít nhất một khung giao để xem thử.'
+          : 'Mô phỏng khi bật lịch theo cấu hình bên trên. Chỉ lưu khi đã kiểm tra giờ và sức nhận.'}
+      </p>
+      <button type="button" className="button outline" disabled={busy || !form.slots?.length} onClick={preview}>
+        {busy ? 'Đang tính…' : 'Xem thử lịch giao'}
+      </button>
+      {error && <p role="alert">{error}</p>}
+      {rows.length > 0 && (
+        <div style={{ overflowX: 'auto' }}>
+          <table aria-label="Lịch giao dự kiến">
+            <thead>
+              <tr>
+                <th>Ngày</th>
+                <th>Ca</th>
+                <th>Đã nhận</th>
+                <th>Còn nhận</th>
+                <th>Trạng thái</th>
+              </tr>
+            </thead>
+            <tbody>
+              {rows.map((r) => (
+                <tr key={r.date + r.slot}>
+                  <td>{r.date}</td>
+                  <td>
+                    {r.start} · {r.slot}
+                  </td>
+                  <td>{r.used}</td>
+                  <td>{r.status === 'Còn chỗ' ? r.remaining : 0}</td>
+                  <td>{r.status}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </section>
+  );
+}

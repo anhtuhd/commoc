@@ -182,7 +182,7 @@ export function retention(orders: Sale[], now = Date.now()) {
 export function canContact(profiles: RetailData['crm'], phone: string) {
   return profiles?.[phone]?.consent === true;
 }
-export function reorder(o: Sale, products: Product[]) {
+export function reorder(o: Pick<Sale, 'items'>, products: Product[]) {
   const warnings: string[] = [];
   const items = o.items.flatMap((i) => {
     const p = products.find((x) => x.id === i.id && x.active && x.mode === 'fixed');

@@ -57,6 +57,22 @@ for (const role of ['staff', 'accountant', 'manager', 'production', 'marketing',
   assert.equal((await call('admin')).team.length, 0);
 }
 const { staff, manager, production, accountant, warehouse, marketing } = accounts;
+const snapshot = await owner('admin');
+const preview = {
+  ...snapshot.shipping,
+  scheduleEnabled: true,
+  leadHours: 2,
+  maxDays: 3,
+  slots: [{ label: 'QA', start: '10:00', capacity: 1 }],
+};
+for (const call of [staff, warehouse, production, accountant, marketing]) await call('shipping-preview', preview, 400);
+const days = await manager('shipping-preview', preview);
+assert.equal(days.length, 7);
+assert.equal(days[3].status, 'Chưa mở');
+await owner('shipping-preview', { ...preview, slots: [] }, 400);
+const afterPreview = await owner('admin');
+for (const key of ['orders', 'shipping', 'audit']) assert.deepEqual(afterPreview[key], snapshot[key]);
+console.log('PASS manager preview permissions, validation and no side effects');
 assert.ok(!JSON.stringify(await owner('backup')).includes('credential'));
 assert.equal((await marketing('admin')).orders.length, 0);
 const product = async () => (await owner('admin')).products.find((p) => p.id === 'com-tuoi');

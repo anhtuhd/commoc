@@ -69,23 +69,46 @@ export type Gift = {
   by: string;
   number?: string;
   price: Price;
-  cart: { customer: Sale['customer']; payment: string; delivery: { date: string; slot: string } };
+  preliminary?: boolean;
+  cart: {
+    items: CartItem[];
+    channel: string;
+    fee: number;
+    coupon?: string;
+    manualDiscount: number;
+    customer: Sale['customer'];
+    payment: string;
+    delivery?: { date: string; slot: string };
+  };
 };
 export type RequestGift = import('../../lib/shop/types').Inquiry & { gifts?: Gift[] };
-export function POS({ data, reload, old, gift, done }: Props & { old?: Sale; gift?: RequestGift; done: () => void }) {
-  const copy = old ? reorder(old, data.products) : undefined;
+export function POS({
+  data,
+  reload,
+  old,
+  gift,
+  done,
+  settings,
+  sourceGift,
+}: Props & { settings?: () => void; sourceGift?: Gift; old?: Sale; gift?: RequestGift; done: () => void }) {
+  const prior = sourceGift?.cart;
+  const [slot, setSlot] = useState('');
+  const original = old || sourceGift?.price;
+  const copy = original ? reorder(original, data.products) : undefined;
   const first = data.products.find((p) => p.id === gift?.productId && p.active && p.mode === 'fixed');
   const ship = !!gift || !!(old && old.customer.region !== 'counter');
 
   const [items, setItems] = useState<CartItem[]>(
     copy?.items || (first ? [{ id: first.id, quantity: gift?.quantity || 1 }] : []),
   );
-  const [channel, setChannel] = useState(ship ? 'phone' : 'counter'),
-    [payment, setPayment] = useState(ship ? 'cod' : 'cash');
+  const [channel, setChannel] = useState(prior?.channel || (ship ? 'phone' : 'counter')),
+    [payment, setPayment] = useState(
+      prior?.payment === 'bank' && data.brand.bankAccount ? 'bank' : ship ? 'cod' : 'cash',
+    );
   const [customer, setCustomer] = useState({
-    name: gift?.name || old?.customer.name || '',
-    phone: gift?.phone || old?.customer.phone || '',
-    address: ship ? old?.customer.address || '' : '',
+    name: prior?.customer.name || gift?.name || old?.customer.name || '',
+    phone: prior?.customer.phone || gift?.phone || old?.customer.phone || '',
+    address: prior?.customer.address || (ship ? old?.customer.address || '' : ''),
     note: '',
   });
   const [query, setQuery] = useState(''),
@@ -132,6 +155,7 @@ export function POS({ data, reload, old, gift, done }: Props & { old?: Sale; gif
           ...payload,
           quoteRevision: quote.quoteRevision,
           inquiry: gift.id,
+          preliminary: !payload.delivery,
           previous: gift.gifts?.[0]?.id,
           boxes: Number(f.get('boxes')),
           pack: f.get('pack'),
@@ -206,22 +230,62 @@ export function POS({ data, reload, old, gift, done }: Props & { old?: Sale; gif
       {gift && (
         <section className="panel stack">
           <h2>Báo giá quà tặng · {gift.name}</h2>
+          {copy?.warnings.map((w, i) => (
+            <p key={i} className="notice">
+              {w}
+            </p>
+          ))}
           <p>
             {gift.message}
             {gift.productId && !first && ' · Chọn các món có giá niêm yết bên dưới để tạo combo theo yêu cầu.'}
           </p>
-          {!scheduled && <p role="alert">Cần bật lịch giao trong cài đặt để kiểm tra sức nhận.</p>}
+          {sourceGift && (
+            <p>
+              Sao chép V{sourceGift.version} · Kiểm tra lại món, giá, ưu đãi và chọn lại ca. Bản mới thay thế bản trước
+              và cần duyệt lại.
+            </p>
+          )}
+          {!scheduled || !data.shipping.slots?.length || (!deliveryLoading && !deliveryError && !options.length) ? (
+            <div className="notice">
+              {!scheduled
+                ? 'Lịch giao đang tắt. '
+                : !data.shipping.slots?.length
+                  ? 'Chưa có khung giao. '
+                  : 'Không còn ca khả dụng. Các ca đã đầy hoặc quá giờ chốt. '}
+              {settings ? (
+                <button
+                  type="button"
+                  className="text-link"
+                  onClick={() => {
+                    if (confirm('Rời báo giá chưa lưu để mở cài đặt giao hàng?')) settings();
+                  }}
+                >
+                  Cài đặt giao hàng
+                </button>
+              ) : (
+                'Liên hệ quản lý để cấu hình lịch.'
+              )}
+            </div>
+          ) : null}
+          {!slot && <p>Ước tính sơ bộ chưa xác nhận giao. Cần lập phiên bản có ca trước khi duyệt.</p>}
           <label>
             Số hộp
-            <input name="boxes" type="number" min="1" max="10000" defaultValue={gift.quantity || 1} required />
+            <input
+              name="boxes"
+              type="number"
+              min="1"
+              max="10000"
+              defaultValue={sourceGift?.boxes || gift.quantity || 1}
+              required
+            />
           </label>
           <label>
             Quy cách đóng gói
-            <input name="pack" required maxLength={150} />
+            <input name="pack" defaultValue={sourceGift?.pack} required maxLength={150} />
           </label>
           <label>
             Nội dung thiệp
-            <textarea name="card" maxLength={300} />
+            <textarea name="card" defaultValue={sourceGift?.card} maxLength={300} />
           </label>
           <label>
             Hiệu lực đến hết ngày
@@ -309,15 +373,22 @@ export function POS({ data, reload, old, gift, done }: Props & { old?: Sale; gif
                 </label>
                 <label>
                   Phí giao thu khách
-                  <input name="fee" type="number" required min={0} max={10000000} defaultValue={data.shipping.fee} />
+                  <input
+                    name="fee"
+                    type="number"
+                    required
+                    min={0}
+                    max={10000000}
+                    defaultValue={prior?.fee ?? data.shipping.fee}
+                  />
                 </label>
               </>
             )}
             {scheduled && (
               <label>
                 Khung giao
-                <select name="delivery" required>
-                  <option value="">Chọn khung giờ</option>
+                <select name="delivery" required={!gift} value={slot} onChange={(e) => setSlot(e.target.value)}>
+                  <option value="">{gift ? 'Chưa chọn · Chỉ lưu sơ bộ' : 'Chọn khung giờ'}</option>
                   {options.map((d) => (
                     <option key={d.date + d.slot}>{d.date + ' ' + d.slot}</option>
                   ))}
@@ -442,11 +513,11 @@ export function POS({ data, reload, old, gift, done }: Props & { old?: Sale; gif
             })}
             <label>
               Mã ưu đãi
-              <input name="coupon" />
+              <input name="coupon" defaultValue={prior?.coupon} />
             </label>
             <label>
               Giảm thêm (đồng)
-              <input type="number" name="discount" min={0} required defaultValue={0} />
+              <input type="number" name="discount" min={0} required defaultValue={prior?.manualDiscount ?? 0} />
             </label>
             <label>
               Hình thức thanh toán
@@ -474,13 +545,15 @@ export function POS({ data, reload, old, gift, done }: Props & { old?: Sale; gif
                 {error}
               </p>
             )}
-            <button className="button" disabled={!items.length || pending || deliveryLoading || (!!gift && !scheduled)}>
+            <button className="button" disabled={!items.length || pending || deliveryLoading}>
               {pending
                 ? 'Đang xử lý…'
                 : !quote
                   ? 'Kiểm tra tổng tiền'
                   : gift
-                    ? 'Lưu báo giá nháp'
+                    ? slot
+                      ? 'Lưu báo giá nháp'
+                      : 'Lưu ước tính sơ bộ'
                     : payment === 'cash'
                       ? 'Xác nhận đã thu tiền và tạo đơn'
                       : 'Xác nhận tạo đơn'}

@@ -1,6 +1,8 @@
 'use client';
 import { MillPanel } from './mill';
 import type { Sale } from '../../lib/shop/retail';
+import { giftStatus, printGift } from './gift-print';
+import { dayVN as giftDay } from '../../lib/shop/retail';
 import { POS, Receipt, type RequestGift } from './pos';
 import { Customers, Opening, Inventory, Reports, Team } from './retail';
 import { Production } from './kitchen';
@@ -783,7 +785,7 @@ export function Admin() {
     [search, setSearch] = useState(''),
     [busy, setBusy] = useState(false);
   const [baseline, setBaseline] = useState('');
-  const [seed, setSeed] = useState<{ old?: Sale; gift?: RequestGift }>({});
+  const [seed, setSeed] = useState<{ old?: Sale; gift?: RequestGift; sourceGift?: import('./pos').Gift }>({});
   const actionLock = useRef(false);
   const dirty = !!brand && JSON.stringify(brand) !== baseline;
   useUnsavedChanges(dirty);
@@ -1027,6 +1029,7 @@ export function Admin() {
         {tab === 'pos' && (
           <POS
             {...seed}
+            settings={role === 'owner' || role === 'manager' ? () => setTab('shipping') : undefined}
             done={() => setTab(seed.gift ? 'inquiries' : 'customers')}
             data={data}
             reload={async () => setData(await api<AdminData>('admin'))}
@@ -1353,8 +1356,7 @@ export function Admin() {
                     {i.gifts?.map((g, n) => (
                       <details key={g.id} open={n === 0}>
                         <summary>
-                          V{g.version} · {money(g.price.total)} · Hạn {g.expires} ·{' '}
-                          {g.number || (n ? 'Bản cũ' : g.approvedBy ? 'Đã duyệt' : 'Nháp')}
+                          V{g.version} · {money(g.price.total)} · Hạn {g.expires} · {g.number || giftStatus(g, n > 0)}
                         </summary>
                         <p>
                           {g.by} lập · {g.boxes} hộp · {g.pack} · Thiệp {g.card || '—'}
@@ -1366,15 +1368,35 @@ export function Admin() {
                           </p>
                         ))}
                         <p>
-                          Giao {g.cart.delivery.date} · {g.cart.delivery.slot} · {g.cart.customer.name} ·{' '}
-                          {g.cart.customer.phone} · {g.cart.customer.address}
+                          {g.cart.delivery
+                            ? 'Giao ' + g.cart.delivery.date + ' · ' + g.cart.delivery.slot
+                            : 'Chưa chọn ca giao'}{' '}
+                          · {g.cart.customer.name} · {g.cart.customer.phone} · {g.cart.customer.address}
                         </p>
                         <p>
                           Phí {money(g.price.shipping)} · Giảm {money(g.price.discount)} ·{' '}
                           {g.cart.payment === 'cod' ? 'Thu khi giao' : 'Chuyển khoản'} ·{' '}
                           {g.approvedBy && 'Duyệt bởi ' + g.approvedBy}
                         </p>
+                        <div className="retail-actions">
+                          <button className="button outline small" onClick={() => printGift(g, data.brand.name, n > 0)}>
+                            In / Lưu PDF
+                          </button>
+                          {!i.gifts?.[0]?.number && (
+                            <button
+                              className="button small outline"
+                              onClick={() => {
+                                setTab('pos');
+                                setSeed({ gift: i, sourceGift: g });
+                              }}
+                            >
+                              Sao chép V{g.version}
+                            </button>
+                          )}
+                        </div>
                         {!n &&
+                          !g.preliminary &&
+                          g.expires >= giftDay() &&
                           !g.number &&
                           (g.approvedBy ? (
                             <button
@@ -1532,7 +1554,7 @@ export function Admin() {
             </div>
           </>
         )}
-        {tab === 'shipping' && <ShippingSettings shipping={data.shipping} save={save} />}
+        {tab === 'shipping' && <ShippingSettings vps={vps} shipping={data.shipping} save={save} />}
         {tab === 'diagnostics' && <AdminTools />}
         {tab === 'team' && (
           <>

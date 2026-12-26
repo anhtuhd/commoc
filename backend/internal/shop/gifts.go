@@ -8,21 +8,29 @@ import (
 // Gift versions live on the inquiry so the same transaction locks both the
 // decision and the sale. Only the latest version can be accepted.
 func giftCheck(s State, g Object) error {
+	if yes(g["preliminary"]) {
+		return fail("Bản sơ bộ chưa có ca giao. Hãy lập phiên bản mới trước khi duyệt.")
+	}
+	return checkGiftPricing(s, g, true)
+}
+func checkGiftPricing(s State, g Object, requireSlot bool) error {
 	b := obj(g["cart"])
 	day := str(g["expires"])
 	if _, err := time.Parse("2006-01-02", day); err != nil || day < millDay() {
 		return fail("Báo giá đã hết hạn hoặc thiếu hạn dùng.")
 	}
-	d := obj(b["delivery"])
-	available := false
-	for _, v := range deliveryOptions(s, timeNow()) {
-		if v["date"] == d["date"] && v["slot"] == d["slot"] {
-			available = true
-			break
+	if requireSlot {
+		d := obj(b["delivery"])
+		available := false
+		for _, v := range deliveryOptions(s, timeNow()) {
+			if v["date"] == d["date"] && v["slot"] == d["slot"] {
+				available = true
+				break
+			}
 		}
-	}
-	if !available {
-		return fail("Ca giao đã đầy, hết giờ hoặc chưa bật lịch giao.")
+		if !available {
+			return fail("Ca giao đã đầy, hết giờ hoặc chưa bật lịch giao.")
+		}
 	}
 	q, e := quoteCart(s, b, true)
 	if e != nil {
@@ -79,6 +87,10 @@ func giftAction(s State, b Object, user string) (any, error) {
 	if b["channel"] == "counter" || !contains([]string{"cod", "bank"}, str(b["payment"])) || len([]rune(str(c["address"]))) < 8 || len([]rune(str(b["card"]))) > 300 || len([]rune(str(b["pack"]))) > 150 || str(b["pack"]) == "" || !validAmount(b["boxes"], 10000) || num(b["boxes"]) < 1 {
 		return nil, fail("Kiểm tra quy cách, số hộp và địa chỉ giao.")
 	}
+	preliminary := yes(b["preliminary"])
+	if preliminary {
+		delete(b, "delivery")
+	}
 	cart := Object{"customer": c, "channel": b["channel"], "items": b["items"], "payment": b["payment"], "coupon": b["coupon"], "manualDiscount": b["manualDiscount"], "fee": b["fee"], "delivery": b["delivery"], "quoteRevision": b["quoteRevision"]}
 	q, e := quoteCart(s, cart, true)
 	if e != nil {
@@ -90,7 +102,8 @@ func giftAction(s State, b Object, user string) (any, error) {
 		stock[k] = find(s, "products", "id", k)["stock"]
 	}
 	g := Object{"id": id(), "version": len(versions) + 1, "by": who, "at": nowISO(), "cart": cart, "price": q, "stock": stock, "card": str(b["card"]), "pack": b["pack"], "boxes": b["boxes"], "expires": b["expires"]}
-	if e = giftCheck(s, g); e != nil {
+	g["preliminary"] = preliminary
+	if e = checkGiftPricing(s, g, !preliminary); e != nil {
 		return nil, e
 	}
 	prepend(i, "gifts", g, 0)
@@ -104,6 +117,9 @@ func approvedGift(s State, b Object) (Object, error) {
 		return nil, fail("Cần báo giá mới nhất đã duyệt.")
 	}
 	g := versions[0]
+	if yes(g["preliminary"]) {
+		return nil, fail("Không thể chuyển bản sơ bộ thành đơn.")
+	}
 	if g["number"] == nil {
 		if e := giftCheck(s, g); e != nil {
 			return nil, e
