@@ -348,6 +348,7 @@ export function POS({ data, reload }: Props) {
                   {p?.noteEnabled && (
                     <label>
                       Ghi chú món
+                      <small>Phiếu bếp sẽ in nội dung này. Không ghi thông tin liên hệ của khách.</small>
                       <input
                         maxLength={500}
                         value={i.note || ''}

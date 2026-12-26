@@ -332,40 +332,6 @@ export function Reports(props: Props & { openOrder: (number: string) => void }) 
   );
 }
 
-export function Production({ data, run, busy }: Props) {
-  const queue = data.orders.filter(
-    (o) => ['confirmed', 'preparing'].includes(o.status) && (o.payment !== 'bank' || o.paymentStatus === 'paid'),
-  );
-  return (
-    <div className="retail">
-      <p>{queue.length} đơn cần chuẩn bị hoặc chờ giao</p>
-      {queue.map((o) => (
-        <section className="panel" key={o.id}>
-          <h2>
-            {o.number} · {o.delivery ? o.delivery.date + ' ' + o.delivery.slot : dayVN(o.createdAt)}
-          </h2>
-          {o.items.map((i, index) => (
-            <p key={index}>
-              {i.quantity} × {i.name} · {i.options?.map((x) => x.name).join(', ')} {i.note}
-            </p>
-          ))}
-          {o.ops?.ready || o.ready ? (
-            <span className="badge">Đã chuẩn bị xong</span>
-          ) : (
-            <button
-              className="button small"
-              disabled={busy}
-              onClick={() => run('prepare', { id: o.id, status: o.status })}
-            >
-              {o.status === 'confirmed' ? 'Bắt đầu chuẩn bị' : 'Báo đã chuẩn bị xong'}
-            </button>
-          )}
-        </section>
-      ))}
-    </div>
-  );
-}
-
 export function Team({ data, run, busy }: Props) {
   const form = (m?: Member) => (
     <form

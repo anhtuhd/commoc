@@ -1,4 +1,4 @@
-# Cốm Mộc Vị · V1.1 và V1.2 trên Oracle
+# Cốm Mộc Vị · Vận hành đến V1.3A trên Oracle
 
 ## Trước khi nhận đơn
 
@@ -7,11 +7,23 @@
 3. Khi cần SePay, người quản trị máy chủ chạy `sudo /opt/commoc/source/deploy/set-sepay-key.sh` trong terminal Oracle. Nhập khóa trực tiếp, tối thiểu 32 ký tự. Script lưu cấu hình cũ trong thư mục secrets và tạo lại riêng API, có thể gián đoạn ngắn. Trong **Thanh toán SePay**, kiểm tra trạng thái khóa, tài khoản, gateway và BIN khớp thương hiệu. Tạo webhook tiền vào trên SePay theo địa chỉ, kiểu xác thực và quy tắc mã hiển thị trong trang này. Chỉ bật tự xác nhận sau khi đối chiếu cấu hình hai bên.
 4. Trong **Nhân sự & dữ liệu**, kết nối Zalo bằng QR, kiểm tra số nhận và hàng chờ trước khi bật gửi. Kiểm tra thủ công một giao dịch do chủ cửa hàng chủ động thực hiện trước khi dựa vào thông báo thật.
 
+### Kiểm tra theo kênh trong V1.2.1
+
+Chủ cửa hàng mở **Tổng quan → Sẵn sàng mở bán**. Dòng đầu cho biết chế độ hiện tại và phương thức nhận đơn web. Các nhóm bên dưới tách riêng giao hàng và COD, chuyển khoản thủ công, VietQR, webhook, đối soát tự động và thông báo Zalo. Chọn từng dòng để đến mục cấu hình. Thay đổi thông tin ngân hàng không đổi chế độ mở bán. Trạng thái đã cấu hình không chứng minh có giao dịch hay tin nhắn thật.
+
 ## Bán hàng và giao hàng
 
 Trong **Bán tại quầy**, chọn khách theo tên hoặc số điện thoại 10 số, kênh bán, món và lựa chọn. Điền phí thu khách cho đơn giao, chọn lịch nếu bật. Quy tắc miễn phí web không tự thay thế phí nhập tay. Mã ưu đãi áp dụng trước khoản giảm thêm. Kiểm tra tổng tiền rồi xác nhận một lần. Tiền mặt tại quầy tạo đơn hoàn tất đã thu tiền. Chuyển khoản tạo đơn chờ đối soát. COD áp dụng khi giao. In phiếu tại màn hình kết quả hoặc mở lại trong **Đơn hàng**.
 
 **Sản xuất** nhận đơn đã xác nhận, bắt đầu chuẩn bị rồi báo đã xong. Bán hàng chuyển sang đang giao. Nhập đơn vị và mã vận đơn để khách có thể tra cứu. Khi giao thất bại, lưu lý do, sau đó chọn giao lại hoặc hủy và xác nhận có nhập lại kho. Chỉ nhập lại khi đã nhận và hàng bán lại được. Khách không thấy lý do nội bộ. Hoàn tiền cần chủ cửa hàng ghi nhận lý do và chứng từ sau khi đã hoàn bên ngoài.
+
+## Phiếu bếp theo ca trong V1.3A
+
+1. Chủ cửa hàng, quản lý hoặc nhân viên bếp mở **Sản xuất**. Chọn ngày giao và ca. Bộ lọc dựa trên các đơn hiện có. Đơn thiếu lịch nằm ở **Chưa xếp ca**. Khi không lọc, mỗi ca vẫn có một bảng riêng. Ca có giờ bắt đầu được xếp theo giờ đã cấu hình.
+2. Bảng chỉ tổng hợp đơn đã xác nhận hoặc đang chuẩn bị. Đơn chuyển khoản phải đã thu tiền. Mỗi dòng gộp các món cùng mã, tên, đơn vị, lựa chọn và ghi chú. **Chưa xong** bằng chưa làm cộng đang làm. Không cộng cột này lần nữa khi tính tổng.
+3. Chọn mã đơn dưới món để tìm phiếu chi tiết. **Bắt đầu chuẩn bị** và **Báo đã chuẩn bị xong** áp dụng cho cả đơn. Đơn đã xong chuyển sang cột **Chờ giao**, rời bảng khi chuyển sang đang giao. Trang tự cập nhật mỗi 30 giây, có nút **Làm mới**.
+4. Chọn **In phiếu bếp** để in các nhóm đang xem. Bản in có ngày, ca, giờ in Việt Nam, mã đơn và hướng dẫn chế biến. Mỗi ca bắt đầu trang mới. Không nhập dữ liệu liên hệ vào ghi chú món vì nội dung này được in nguyên văn.
+5. Xem và in phiếu không thay đổi kho, thanh toán hay hàng đợi gửi tin. V1.3A chưa quản lý lô hoặc định mức nguyên liệu.
 
 ## Khách hàng và số liệu
 
@@ -22,6 +34,10 @@ Trong **Bán tại quầy**, chọn khách theo tên hoặc số điện thoại
 - Lãi gộp tiền hàng bằng tiền hàng sau giảm giá trừ giá vốn.
 - Lãi sau giao cộng phí thu khách rồi trừ phí giao thực tế. Hai chỉ số chưa tính chi phí vận hành và tổn thất của các đơn bị loại.
 - Nhập giá vốn theo đơn vị tại **Báo cáo** trước khi bán. Giá vốn cơ sở dùng chung cho các tùy chọn, được chốt khi tạo đơn. Phí thực tế nhập trong **Đơn hàng**, tại quầy mặc định bằng 0. Dữ liệu thiếu được để trống trong Excel. Không điền giá vốn hiện tại vào đơn lịch sử.
+
+### Đối chiếu chi phí trong V1.2.1
+
+Chọn kỳ trong **Báo cáo**. Dưới các chỉ số, danh sách thiếu chi phí hiển thị từng đơn đủ điều kiện doanh thu nhưng chưa có giá vốn hoặc phí giao thực tế. **Xem đơn** chuyển đến danh sách đã lọc theo mã để bổ sung phí. Giá vốn chốt theo thời điểm tạo đơn. Dữ liệu lịch sử thiếu giá vốn không được tự điền. Phí thực tế 0 đồng được tính bình thường. Excel giữ ô chưa có dữ liệu trống, không ghi lãi khi chưa đủ chi phí.
 
 ## Tài khoản
 
@@ -48,4 +64,5 @@ Tệp mã hóa nằm trong `~/.local/share/commoc/backups`, khóa giải mã ở
 - `node --test tests/*.test.ts`, `npm run lint -- --max-warnings=0`, `npx tsc --noEmit` và build Next.js cấu hình VPS.
 - `go vet ./...` và `go test -race ./...` trong backend với TEST_DATABASE_URL chỉ tới PostgreSQL thử nghiệm có thể xóa.
 - Sau khi dựng môi trường QA cục bộ với dữ liệu mẫu, tài khoản chủ QA, ngân hàng giả, QA_URL=http://127.0.0.1:3401 và ADMIN_USER theo fixture, chạy tests/go-api.mjs rồi tests/retail-api.mjs bằng Node. Các kịch bản tạo dữ liệu và thay đổi cấu hình, bắt buộc dùng DB tạm.
-- `bash tests/backup-macos.sh` kiểm tra mã hóa và phát hiện hỏng bằng dữ liệu giả trên Mac, không cần SSH.
+- `bash tests/backup-macos.sh` cần Docker, age và Python 3 trên Mac. Bài thử dùng PostgreSQL 18 riêng không nối mạng và ảnh giả, tạo bản mã hóa rồi khôi phục sang DB trống. Kiểm tra 4 đơn có tổng 100.000 đồng, mã băm ảnh và thời gian khôi phục. Tệp bị cắt ngắn hoặc sai checksum phải bị từ chối. Bài thử không dùng SSH, không đọc dữ liệu thật và tự dọn thư mục tạm.
+- Khi thử phiếu bếp, so sánh tài khoản chủ, quản lý và bếp với 3 đơn trong cùng ca gồm 3 gói chưa làm, 2 gói đang làm, 1 gói đã xong. Thêm một đơn chuyển khoản chưa thu và một đơn hủy. Kỳ vọng 5 gói chưa xong và 1 gói chờ giao. Sau khi báo xong đơn 2 gói, hai cột lần lượt là 3 và 3. Thử thêm ca khác, ngày khác, đơn chưa có lịch và bản in nhiều trang.

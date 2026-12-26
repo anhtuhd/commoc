@@ -46,11 +46,14 @@ func TestKitchenViewOnlyExposesPreparationFields(t *testing.T) {
 	i["note"] = "ít ngọt"
 	i["internalCost"] = 12347
 	i["options"] = []Object{{"id": "s", "name": "nhỏ", "priceDelta": 27000, "private": "must not leak"}}
-	s["shipping"] = Object{"fee": 5000}
+	s["shipping"] = Object{"fee": 5000, "slots": []Object{{"label": "Sáng", "start": "08:00", "capacity": 30}}}
 	obj(s["brand"])["phone"] = "0900000000"
 	view := adminView(s, "production")
+	if !strings.Contains(string(encoded(view["shipping"])), "08:00") {
+		t.Fatal("missing slot start")
+	}
 	raw := string(encoded(view))
-	for _, blocked := range []string{"customer", "price", "actualFee", "bankAccount", "fee", "phone", "private", "internalCost", "payment", "readiness"} {
+	for _, blocked := range []string{"customer", "price", "actualFee", "bankAccount", "fee", "phone", "private", "internalCost", "capacity", "payment", "readiness"} {
 		if strings.Contains(raw, "\""+blocked+"\"") {
 			t.Errorf("unexpected %s", blocked)
 		}

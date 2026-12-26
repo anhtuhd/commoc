@@ -79,7 +79,11 @@ func adminView(s State, r string) Object {
 	}
 	if r == "production" {
 		v["brand"] = kitchenFields(obj(s["brand"]), "name", "logo")
-		v["shipping"] = Object{}
+		slots := []Object{}
+		for _, slot := range list(obj(s["shipping"])["slots"]) {
+			slots = append(slots, kitchenFields(slot, "label", "start"))
+		}
+		v["shipping"] = Object{"slots": slots}
 	}
 	owner := r == "owner"
 	management := owner || r == "manager"

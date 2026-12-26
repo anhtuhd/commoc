@@ -1,6 +1,7 @@
 'use client';
 import { POS, Receipt } from './pos';
-import { Customers, Opening, Inventory, Production, Reports, Team } from './retail';
+import { Customers, Opening, Inventory, Reports, Team } from './retail';
+import { Production } from './kitchen';
 import { roles, source, type RetailData } from '../../lib/shop/retail';
 import { ChartNoAxesCombined, ScanBarcode, Factory, Boxes } from 'lucide-react';
 import { useUnsavedChanges, discardDraft } from './unsaved';
@@ -1021,7 +1022,9 @@ export function Admin() {
           />
         )}
         {tab === 'inventory' && <Inventory {...props} />}
-        {tab === 'production' && <Production {...props} />}
+        {tab === 'production' && (
+          <Production {...props} refresh={() => void action(async () => setData(await api<AdminData>('admin')))} />
+        )}
         {tab === 'payments' && <PaymentSettings />}
         {tab === 'overview' && (
           <>
