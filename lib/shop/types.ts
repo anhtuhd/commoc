@@ -19,6 +19,9 @@ export type Order={
     options?:{id:string;name:string;groupId:string;groupName:string;priceDelta:number}[];
     note?:string;
   }[];subtotal:number;shipping:number;discount:number;total:number;coupon:string;payment:'cod'|'bank';status:string;paymentStatus:string;note:string;brand:{name:string;phone:string;bankName:string;bankAccount:string;bankHolder:string;bankBin?:string};utm:string};
+export type TrackedOrder = Pick<Order,
+ 'number'|'status'|'paymentStatus'|'total'|'createdAt'|'items'|'delivery'|'paymentExpiresAt'|'payment'|'paymentCode'|'paidAt'|'brand'
+> & {reviewedProductIds?:string[]};
 export type Inquiry={quantity?:number;id:string;createdAt:string;name:string;phone:string;email:string;message:string;type:'contact'|'quote'|'after_sales';productId:string;orderId:string;status:string;assignee:string};
 export type ShopState={payments?:{enabled:boolean;accountNumber:string;gateway:string;bankBin:string};reviews?:Review[];notifications?:{enabled:boolean;phone:string;enabledAt?:string;command?:string;requestId?:string};zaloStatus?:{state:string;message?:string;qr?:string;expiresAt?:number;updatedAt:string};notificationLog?:Record<string,{sent:boolean;attempts:number;at:string;retryAt:number}>;brand:Brand;brandHistory:Brand[];products:Product[];collections:Collection[];campaigns:Campaign[];articles:Article[];coupons:Coupon[];orders:Order[];inquiries:Inquiry[];admins:{id:string;email:string;role:'owner'|'staff'|'editor'}[];audit:{at:string;actor:string;action:string}[];shipping:{fee:number;freeFrom:number;regionLabel:string;enabled:boolean;paymentMinutes?:number;scheduleEnabled?:boolean;leadHours?:number;maxDays?:number;slots?:{label:string;start:string;capacity:number}[]};rate:{[key:string]:{count:number;until:number}};events:{name:string;at:string;source:string}[]};
 export type PublicData=Pick<ShopState,'brand'|'products'|'collections'|'campaigns'|'articles'|'shipping'>&{reviews?:PublicReview[]};

@@ -1,7 +1,12 @@
 import {InputError,customerErrors} from './input-errors.ts';
 import {validateDelivery} from './delivery.ts';
 import type { ShopState,Order } from './types.ts';
-export function quote(s:ShopState,b:any){
+type QuoteRequest = { items: { id:string; quantity:number; price?:number }[]; region:string; coupon?:string };
+type OrderRequest = Omit<QuoteRequest,'region'> & {
+ customer: Omit<Order['customer'],'note'> & {note?:string};
+ payment:string; key:string; delivery?:unknown; utm?:string;
+};
+export function quote(s:ShopState,b:QuoteRequest){
  if(!s.shipping.enabled||b.region!=='hanoi')throw Error('Khu vực này cần liên hệ để báo phí giao hàng.');
  if(!Array.isArray(b.items)||!b.items.length||b.items.length>30)throw Error('Giỏ hàng chưa hợp lệ.');
  const counts=new Map<string,number>();for(const i of b.items){if(typeof i.id!=='string'||!Number.isInteger(i.quantity)||i.quantity<1||i.quantity>99)throw Error('Số lượng chưa hợp lệ.');counts.set(i.id,(counts.get(i.id)||0)+i.quantity)}
@@ -10,9 +15,9 @@ export function quote(s:ShopState,b:any){
  if(coupon){const c=s.coupons.find(c=>c.code===coupon);if(!c||!c.active||new Date(c.endsAt+'T23:59:59+07:00').getTime()<Date.now()||c.used>=c.limit||subtotal<c.minimum)throw Error('Mã ưu đãi không hợp lệ, đã hết hạn hoặc chưa đạt giá trị tối thiểu.');discount=Math.min(Math.floor(subtotal*c.percent/100),c.maxDiscount,subtotal)}
  return {items,subtotal,shipping,discount,total:subtotal+shipping-discount,coupon};
 }
-export function placeOrder(s:ShopState,b:any):Order{
+export function placeOrder(s:ShopState,b:OrderRequest):Order{
  const c=b.customer,errors=customerErrors(c);if(Object.keys(errors).length)throw new InputError('Vui lòng kiểm tra thông tin nhận hàng.',errors);
- if(!['cod','bank'].includes(b.payment))throw Error('Phương thức thanh toán không hợp lệ.');
+ if(b.payment!=='cod'&&b.payment!=='bank')throw Error('Phương thức thanh toán không hợp lệ.');
  if(typeof b.key!=='string'||b.key.length<16||b.key.length>100)throw Error('Mã yêu cầu không hợp lệ.');
  const fingerprint=JSON.stringify({items:b.items,customer:c,payment:b.payment,coupon:b.coupon||'',delivery:b.delivery});const existing=s.orders.find(o=>o.key===b.key);if(existing){if(existing.fingerprint!==fingerprint)throw Error('Yêu cầu đã thay đổi. Vui lòng tải lại trang thanh toán.');return existing}
  if(b.payment==='bank'&&(!s.brand.bankAccount||!s.brand.bankName||!s.brand.bankHolder))throw Error('Cửa hàng chưa bật chuyển khoản. Vui lòng chọn COD.');
