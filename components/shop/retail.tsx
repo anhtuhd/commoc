@@ -116,6 +116,12 @@ export function Inventory({ data, run, busy, cost = false }: Props & { cost?: bo
           : 'Nhập số tồn thực tế còn có thể bán, đã trừ đơn đang giữ hàng.'}
       </p>
       {data.products.map((p) => {
+        if (!cost && data.mill?.active[p.id])
+          return (
+            <p key={p.id}>
+              {p.name} · {p.stock} · Điều chỉnh tại sổ lô
+            </p>
+          );
         const initial = cost ? data.costs?.[p.id] : p.stock;
         return (
           <form
@@ -190,6 +196,7 @@ export function Reports(props: Props & { openOrder: (number: string) => void }) 
         'Phí giao thực tế',
         'Lãi sau giao',
         'Hoàn tiền',
+        'Lô xuất',
       ],
       ...r.inRange.map((o) => [
         dayVN(o.createdAt),
@@ -206,6 +213,7 @@ export function Reports(props: Props & { openOrder: (number: string) => void }) 
         o.ops?.actualFee ?? '',
         margin(o) ?? '',
         o.paymentStatus === 'refunded' ? o.total : 0,
+        o.ops?.lots?.map((l) => l.code + ' × ' + l.qty).join(', ') || '',
       ]),
     ]);
     const a = document.createElement('a');

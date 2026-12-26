@@ -10,7 +10,7 @@ export type Campaign={mobileImage?:string;id:string;title:string;text:string;ima
 export type Article={id:string;title:string;summary:string;body:string;image:string;published:boolean};
 export type Coupon={code:string;percent:number;minimum:number;maxDiscount:number;limit:number;used:number;endsAt:string;active:boolean};
 export type Order={
-  ops?:{operator?:string;channel?:string;cost?:number;actualFee?:number;manualDiscount?:number;ready?:boolean;restocked?:boolean;failures?:{reason:string;at:string;tracking?:string}[]};
+  ops?:{lots?:{code:string;qty:number}[];operator?:string;channel?:string;cost?:number;actualFee?:number;manualDiscount?:number;ready?:boolean;restocked?:boolean;failures?:{reason:string;at:string;tracking?:string}[]};
   carrier?:string;tracking?:string;
   refundedBy?:string;
   refundedAt?:string;

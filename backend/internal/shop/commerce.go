@@ -288,6 +288,23 @@ func placeCart(s State, b Object, operator string) (Object, error) {
 		return nil, errQuoteChanged
 	}
 	delete(q, "quoteRevision")
+	date := millDay()
+	if d := str(obj(delivery)["date"]); d > date {
+		date = d
+	}
+	allocations := []Object{}
+	lotCost := 0.
+	for _, i := range list(q["items"]) {
+		key := str(i["id"])
+		if tracked(s, key) {
+			refs, c, err := consume(obj(s["mill"]), "product", key, num(i["quantity"]), date)
+			if err != nil {
+				return nil, err
+			}
+			allocations = append(allocations, refs...)
+			lotCost += c
+		}
+	}
 	for _, i := range list(q["items"]) {
 		p := find(s, "products", "id", str(i["id"]))
 		p["stock"] = num(p["stock"]) - num(i["quantity"])
@@ -324,9 +341,15 @@ func placeCart(s State, b Object, operator string) (Object, error) {
 		q["paidAt"] = nowISO()
 	}
 	costs := obj(s["costs"])
-	totalCost := 0.
+	totalCost := math.Round(lotCost)
+	if len(allocations) > 0 {
+		ops["lots"] = allocations
+	}
 	complete := true
 	for _, i := range list(q["items"]) {
+		if tracked(s, str(i["id"])) {
+			continue
+		}
 		cost, ok := costs[str(i["id"])]
 		if !ok {
 			complete = false
@@ -449,6 +472,13 @@ func changeOrder(s State, b Object) error {
 			ops["restocked"] = v
 		}
 		if restock {
+			for _, ref := range list(ops["lots"]) {
+				l := find(obj(s["mill"]), "lots", "code", str(ref["code"]))
+				if l != nil && str(l["expiry"]) >= millDay() {
+					l["remaining"] = num(l["remaining"]) + num(ref["qty"])
+					l["issued"] = num(l["issued"]) - num(ref["qty"])
+				}
+			}
 			for _, i := range list(o["items"]) {
 				p := find(s, "products", "id", str(i["id"]))
 				if p != nil {
@@ -456,6 +486,7 @@ func changeOrder(s State, b Object) error {
 				}
 			}
 		}
+		syncLots(s)
 		if c := find(s, "coupons", "code", str(o["coupon"])); c != nil {
 			c["used"] = math.Max(0, num(c["used"])-1)
 		}

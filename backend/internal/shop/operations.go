@@ -84,6 +84,14 @@ func adminView(s State, r string) Object {
 			slots = append(slots, kitchenFields(slot, "label", "start"))
 		}
 		v["shipping"] = Object{"slots": slots}
+		if len(obj(s["mill"])) > 0 {
+			for _, p := range list(s["products"]) {
+				appendRow(v, "products", kitchenFields(p, "id", "name", "unit"))
+			}
+		}
+	}
+	if contains([]string{"owner", "manager", "production", "warehouse", "accountant"}, r) {
+		v["mill"] = millView(s, r)
 	}
 	owner := r == "owner"
 	management := owner || r == "manager"
@@ -124,6 +132,9 @@ func adminView(s State, r string) Object {
 			}
 			row := kitchenFields(o, "id", "number", "status", "createdAt")
 			row["ready"] = yes(obj(o["ops"])["ready"])
+			if refs := list(obj(o["ops"])["lots"]); len(refs) > 0 {
+				row["ops"] = Object{"lots": refs}
+			}
 			if d := obj(o["delivery"]); len(d) > 0 {
 				row["delivery"] = kitchenFields(d, "date", "slot")
 			}
@@ -194,6 +205,9 @@ func operationalChange(s State, path string, b Object) (string, error) {
 		} else {
 			if !validAmount(b["amount"], 1000000) {
 				return "", fail("Số tồn không hợp lệ.")
+			}
+			if tracked(s, k) {
+				return "", fail("Điều chỉnh theo lô.")
 			}
 			p["stock"] = b["amount"]
 		}

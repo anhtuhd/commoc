@@ -65,6 +65,7 @@ func read(ctx context.Context, q queryer) (State, error) {
 		}
 		s[table] = a
 	}
+	syncLots(s)
 	return s, nil
 }
 func (d *Store) Read(ctx context.Context) (State, error) {

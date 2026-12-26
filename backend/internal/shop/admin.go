@@ -23,6 +23,12 @@ func adminProducts(s State) []Object {
 }
 
 func (a *App) adminAction(s State, path string, b Object, user string) (any, error) {
+	if path == "mill" {
+		return millAction(s, b, user)
+	}
+	if path == "restore" && len(obj(obj(s["mill"])["active"])) > 0 {
+		return nil, fail("Không thể ghi đè danh mục đang quản lý theo lô.")
+	}
 	roles := []string{"owner"}
 	switch path {
 	case "product":
@@ -74,6 +80,9 @@ func (a *App) adminAction(s State, path string, b Object, user string) (any, err
 		old := find(s, table, field, str(v[field]))
 		if path == "product" {
 			// Compare inside Store.Update, under the same transaction lock as checkout.
+			if tracked(s, str(v["id"])) && (num(old["stock"]) != num(v["stock"]) || old["unit"] != v["unit"]) {
+				return nil, fail("Tồn và quy cách đang quản lý theo lô.")
+			}
 			revision := str(b["productRevision"])
 			if (old != nil && revision != productRevision(old)) || (old == nil && revision != "") {
 				return nil, fail("Sản phẩm hoặc tồn kho đã thay đổi. Hãy tải lại trang rồi mở lại sản phẩm trước khi lưu.")

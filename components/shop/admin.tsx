@@ -1,4 +1,5 @@
 'use client';
+import { MillPanel } from './mill';
 import { POS, Receipt } from './pos';
 import { Customers, Opening, Inventory, Reports, Team } from './retail';
 import { Production } from './kitchen';
@@ -60,6 +61,7 @@ const tabs = [
   ['reports', 'Báo cáo', ChartNoAxesCombined],
   ['inventory', 'Tồn kho', Boxes],
   ['production', 'Sản xuất', Factory],
+  ['mill', 'Nguyên liệu & mẻ', Boxes],
   ['brand', 'Thương hiệu', Leaf],
   ['products', 'Sản phẩm', Package],
   ['orders', 'Đơn hàng', ShoppingBag],
@@ -536,7 +538,8 @@ function OrderEditor({ o, role, save }: { o: Omit<Order, 'key' | 'fingerprint'>;
           {o.payment === 'cod' ? 'COD' : o.payment === 'cash' ? 'Tiền mặt' : 'Chuyển khoản'}
         </p>
         <p>
-          {source(o)} {o.ops?.operator && ' · ' + o.ops.operator} {o.ops?.ready && ' · Đã chuẩn bị xong'}
+          {o.ops?.lots?.map((l) => l.code + ' × ' + l.qty).join(', ')} {source(o)}{' '}
+          {o.ops?.operator && ' · ' + o.ops.operator} {o.ops?.ready && ' · Đã chuẩn bị xong'}
         </p>
         {o.ops?.failures?.map((f, n) => (
           <p key={n}>
@@ -921,6 +924,7 @@ export function Admin() {
       'reports',
       'inventory',
       'production',
+      'mill',
       'orders',
       'products',
       'inquiries',
@@ -932,16 +936,16 @@ export function Admin() {
       'coupons',
     ],
     staff: ['orders', 'inquiries', 'customers', 'pos'],
-    production: ['production'],
-    warehouse: ['inventory'],
-    accountant: ['reports', 'orders'],
+    production: ['production', 'mill'],
+    warehouse: ['inventory', 'mill'],
+    accountant: ['reports', 'orders', 'mill'],
     marketing: ['campaigns', 'articles', 'collections', 'coupons'],
     editor: ['products', 'collections', 'campaigns', 'articles'],
   };
   const allowed = tabs.filter(([key]) =>
     vps
       ? role === 'owner' || rights[role]?.includes(key)
-      : !['customers', 'pos', 'reports', 'inventory', 'production'].includes(key) &&
+      : !['customers', 'pos', 'reports', 'inventory', 'production', 'mill'].includes(key) &&
         (role === 'owner' ||
           (role === 'staff'
             ? ['overview', 'orders', 'inquiries']
@@ -1021,6 +1025,7 @@ export function Admin() {
             }}
           />
         )}
+        {tab === 'mill' && <MillPanel {...props} role={role} />}
         {tab === 'inventory' && <Inventory {...props} />}
         {tab === 'production' && (
           <Production {...props} refresh={() => void action(async () => setData(await api<AdminData>('admin')))} />
