@@ -25,15 +25,20 @@ import './retail.css';
 
 type Props = { data: RetailData; run: (path: string, payload: unknown) => void; busy: boolean };
 export function Customers({
+  initialPhone = '',
   data,
   run,
   busy,
   again,
   checkTask,
-}: Props & { checkTask: (phone: string, task: string, open: () => void) => void; again: (o: Sale) => void }) {
-  const [query, setQuery] = useState(''),
+}: Props & {
+  initialPhone?: string;
+  checkTask: (phone: string, task: string, open: () => void) => void;
+  again: (o: Sale) => void;
+}) {
+  const [query, setQuery] = useState(initialPhone),
     [segment, setSegment] = useState('');
-  const [focus, setFocus] = useState('');
+  const [focus, setFocus] = useState(initialPhone);
   const [care, setCare] = useState(false);
   const metric = retention(data.orders);
   const rows = customers(data.orders).filter(
@@ -225,9 +230,13 @@ function Bars({ values }: { values: [string, number][] }) {
   );
 }
 
-export function Reports(props: Props & { openOrder: (number: string) => void }) {
+export function Reports(
+  props: Props & { initialDate?: string; initialNumber?: string; openOrder: (number: string) => void },
+) {
   const { data } = props;
-  const [[from, to], setRange] = useState(() => rangeVN('month'));
+  const [[from, to], setRange] = useState(() =>
+    props.initialDate ? ([props.initialDate, props.initialDate] as [string, string]) : rangeVN('month'),
+  );
   const [shift, setShift] = useState('');
   const cod = codReport(data.orders, from, to, shift);
   const shifts = [...new Set(codReport(data.orders, from, to).rows.map((r) => r.shift))];
@@ -328,7 +337,7 @@ export function Reports(props: Props & { openOrder: (number: string) => void }) 
         <p role="alert">Chọn lại khoảng ngày.</p>
       ) : (
         <>
-          <details className="panel">
+          <details open={!!props.initialNumber} className="panel">
             <summary>Đối soát COD · {cod.rows.length} đơn</summary>
             <div className="stack">
               <p>
@@ -355,33 +364,35 @@ export function Reports(props: Props & { openOrder: (number: string) => void }) 
               <button className="button outline small" onClick={downloadCOD}>
                 Tải bảng COD
               </button>
-              {cod.rows.map(({ o, date, shift, pending }) => (
-                <div key={o.id}>
-                  <button className="text-link" onClick={() => props.openOrder(o.number)}>
-                    {o.number}
-                  </button>{' '}
-                  · {date} · {shift} · {statusLabels[o.status]} · {statusLabels[o.paymentStatus]} · {money(o.total)}
-                  {o.ops?.codCheck && <p>Đã khớp · {o.ops.codCheck.by}</p>}
-                  {pending > 0 && o.status === 'completed' && (
-                    <form
-                      onSubmit={(e) => {
-                        e.preventDefault();
-                        const amount = Number(new FormData(e.currentTarget).get('amount'));
-                        if (confirm('Xác nhận đã đối chiếu ' + o.number + ' với ' + money(amount) + '?'))
-                          props.run('cod-check', { id: o.id, amount });
-                      }}
-                    >
-                      <label>
-                        Tiền thực nhận
-                        <input type="number" name="amount" required min={0} />
-                      </label>
-                      <button disabled={props.busy} className="button small">
-                        Xác nhận khớp COD
-                      </button>
-                    </form>
-                  )}
-                </div>
-              ))}
+              {cod.rows
+                .filter((r) => !props.initialNumber || props.initialNumber === r.o.number)
+                .map(({ o, date, shift, pending }) => (
+                  <div key={o.id}>
+                    <button className="text-link" onClick={() => props.openOrder(o.number)}>
+                      {o.number}
+                    </button>{' '}
+                    · {date} · {shift} · {statusLabels[o.status]} · {statusLabels[o.paymentStatus]} · {money(o.total)}
+                    {o.ops?.codCheck && <p>Đã khớp · {o.ops.codCheck.by}</p>}
+                    {pending > 0 && o.status === 'completed' && (
+                      <form
+                        onSubmit={(e) => {
+                          e.preventDefault();
+                          const amount = Number(new FormData(e.currentTarget).get('amount'));
+                          if (confirm('Xác nhận đã đối chiếu ' + o.number + ' với ' + money(amount) + '?'))
+                            props.run('cod-check', { id: o.id, amount });
+                        }}
+                      >
+                        <label>
+                          Tiền thực nhận
+                          <input type="number" name="amount" required min={0} />
+                        </label>
+                        <button disabled={props.busy} className="button small">
+                          Xác nhận khớp COD
+                        </button>
+                      </form>
+                    )}
+                  </div>
+                ))}
             </div>
           </details>
           <div className="retail-stats">

@@ -97,7 +97,17 @@ func adminView(s State, r string) Object {
 	management := owner || r == "manager"
 	sales := management || r == "staff"
 	finance := management || r == "accountant"
-	if sales || finance || contains([]string{"warehouse", "editor", "marketing"}, r) {
+	if management {
+		v["scheduleRevision"] = scheduleRevision(s)
+	}
+	if r == "warehouse" {
+		v["brand"] = kitchenFields(obj(s["brand"]), "name", "logo")
+		v["shipping"] = Object{"slots": []Object{}}
+		for _, p := range adminProducts(s) {
+			appendRow(v, "products", kitchenFields(p, "id", "sku", "name", "unit", "stock", "productRevision"))
+		}
+	}
+	if sales || finance || contains([]string{"editor", "marketing"}, r) {
 		v["products"] = adminProducts(s)
 	}
 	if management || r == "editor" || r == "marketing" {

@@ -148,6 +148,9 @@ func (a *App) adminAction(s State, path string, b Object, user string) (any, err
 		if e != nil {
 			return nil, e
 		}
+		if e = guardSchedule(s, b, v); e != nil {
+			return nil, e
+		}
 		s["shipping"] = v
 	case "restore":
 		v, e := validate("backup", b)
@@ -171,6 +174,9 @@ func (a *App) adminAction(s State, path string, b Object, user string) (any, err
 			return nil, e
 		}
 		if e = refine("shipping", obj(input["shipping"])); e != nil {
+			return nil, e
+		}
+		if e = guardSchedule(s, b, obj(input["shipping"])); e != nil {
 			return nil, e
 		}
 		prepend(s, "brandHistory", clean(obj(s["brand"]), "draft"), 10)

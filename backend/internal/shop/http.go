@@ -147,7 +147,7 @@ func (a *App) store(w http.ResponseWriter, r *http.Request) {
 	}
 	user := a.user(r)
 	// Preview must never expire pending orders or save a draft.
-	if path == "shipping-preview" {
+	if path == "shipping-preview" || path == "shipping-impact" {
 		s, err := a.DB.Read(r.Context())
 		if err != nil {
 			errorReply(w, err)
@@ -160,6 +160,10 @@ func (a *App) store(w http.ResponseWriter, r *http.Request) {
 		cfg, err := validate("shipping", b)
 		if err != nil {
 			errorReply(w, err)
+			return
+		}
+		if path == "shipping-impact" {
+			jsonReply(w, scheduleImpact(s, cfg, timeNow()), 200)
 			return
 		}
 		jsonReply(w, scheduleRows(s, cfg, timeNow(), true), 200)

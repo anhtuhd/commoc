@@ -73,8 +73,26 @@ assert.equal(days.length, 7);
 assert.equal(days[0].boxesLeft, 20);
 assert.equal(days[3].status, 'Chưa mở');
 await owner('shipping-preview', { ...preview, slots: [] }, 400);
+for (const call of [staff, warehouse, production, accountant, marketing]) await call('shipping-impact', preview, 400);
+for (const call of [warehouse, production]) {
+  const view = await call('admin');
+  assert.equal(view.shipping.fee, undefined);
+  assert.equal(view.scheduleRevision, undefined);
+  assert.ok(view.products.every((p) => p.price === undefined));
+}
+assert.deepEqual((await manager('shipping-impact', preview)).conflicts, []);
 const afterPreview = await owner('admin');
 for (const key of ['orders', 'shipping', 'audit']) assert.deepEqual(afterPreview[key], snapshot[key]);
+const stale = { ...snapshot.shipping, scheduleRevision: snapshot.scheduleRevision };
+await manager('shipping', stale);
+assert.notEqual((await owner('admin')).scheduleRevision, snapshot.scheduleRevision);
+await owner('shipping', stale, 400);
+const restoreSnapshot = await owner('backup');
+assert.match(
+  (await owner('restore', { ...restoreSnapshot, scheduleRevision: snapshot.scheduleRevision }, 400)).error,
+  /Lịch đã đổi/,
+);
+await owner('restore', { ...restoreSnapshot, scheduleRevision: (await owner('admin')).scheduleRevision });
 console.log('PASS manager preview permissions, validation and no side effects');
 assert.ok(!JSON.stringify(await owner('backup')).includes('credential'));
 assert.equal((await marketing('admin')).orders.length, 0);

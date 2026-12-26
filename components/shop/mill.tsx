@@ -15,11 +15,13 @@ const labels: Record<string, string> = {
   adjust: 'Điều chỉnh lô',
 };
 export function MillPanel({
+  focusCode,
   data,
   role,
   busy,
   run,
 }: {
+  focusCode?: string;
   data: RetailData & { mill?: Mill; shipping: ShopState['shipping'] };
   role: string;
   busy: boolean;
@@ -310,13 +312,14 @@ export function MillPanel({
           .reverse()
           .filter(
             (l) =>
+              (!focusCode || l.code === focusCode) &&
               (!band || expiryBand(l.expiry, m.today) === band) &&
               (!scope ||
                 scope ===
                   (l.material ? 'Nguyên liệu' : !l.live ? 'Thử' : m.active[l.product!] ? 'Chính thức' : 'Đầu kỳ')),
           )
           .map((l) => (
-            <details key={l.code}>
+            <details key={l.code} open={focusCode === l.code}>
               <summary>
                 <b>
                   {l.code} · {name(l.product || l.material)}

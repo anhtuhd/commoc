@@ -179,6 +179,7 @@ func scheduleRows(s State, c Object, now time.Time, preview bool) []Object {
 	if lead == 0 {
 		lead = 4
 	}
+	counts := reservations(s)
 	limit := days
 	if preview {
 		limit = 7
@@ -191,15 +192,8 @@ func scheduleRows(s State, c Object, now time.Time, preview bool) []Object {
 			if late && !preview {
 				continue
 			}
-			used := 0
-			boxes := 0.
-			for _, o := range list(s["orders"]) {
-				v := obj(o["delivery"])
-				if str(o["status"]) != "cancelled" && v["date"] == date && v["slot"] == slot["label"] {
-					used++
-					boxes += num(obj(obj(o["ops"])["gift"])["boxes"])
-				}
-			}
+			n := counts[shiftKey{date, str(slot["label"])}]
+			used, boxes := n.orders, n.boxes
 			row := Object{"date": date, "slot": slot["label"], "remaining": max(0, num(slot["capacity"])-float64(used))}
 			if cap := num(slot["boxLimit"]); cap > 0 {
 				row["boxesLeft"] = max(0, cap-boxes)

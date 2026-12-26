@@ -6,6 +6,8 @@ import { kitchenShifts, type KitchenOrder, type KitchenShift } from '../../lib/s
 import './kitchen.css';
 
 type Props = {
+  initialDay?: string;
+  initialSlot?: string;
   data: { orders: KitchenOrder[]; shipping: { slots?: { label: string; start: string }[] } };
   busy: boolean;
   run: (path: string, body: unknown) => void;
@@ -117,10 +119,10 @@ function Shift({ shift, busy, run }: { shift: KitchenShift } & Pick<Props, 'busy
   );
 }
 
-export function Production({ data, busy, run, refresh }: Props) {
+export function Production({ initialDay = 'all', initialSlot = '', data, busy, run, refresh }: Props) {
   const shifts = useMemo(() => kitchenShifts(data.orders, data.shipping.slots), [data.orders, data.shipping.slots]);
-  const [day, setDay] = useState('all');
-  const [slot, setSlot] = useState('');
+  const [day, setDay] = useState(initialDay);
+  const [slot, setSlot] = useState(initialSlot);
   const sheet = useRef<HTMLDivElement>(null);
   const days = Array.from(new Set(shifts.map((s) => s.date)));
   const inDay = shifts.filter((s) => day === 'all' || s.date === day);

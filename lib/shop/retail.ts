@@ -3,6 +3,7 @@ export type Sale = Omit<Order, 'key' | 'fingerprint'> & { ready?: boolean };
 export type Profile = { revision?: string; note: string; consent: boolean; updatedAt: string };
 export type Member = { name: string; login: string; role: string; active: boolean; id: string };
 export type RetailData = {
+  scheduleRevision?: string;
   care?: import('./followup').Care[];
   careOwners?: { id: string; name: string }[];
   careToday?: string;

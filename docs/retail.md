@@ -131,3 +131,17 @@ Trong Tư vấn & hỗ trợ, chọn lý do chưa chốt cho yêu cầu đã có
 Mở Mô phỏng giao nhiều điểm của phiên bản mới nhất chưa tạo đơn. Tải lịch hiện tại hoặc thử ca mẫu, nhập tên gợi nhớ, số hộp, phí ước tính và ca từng điểm. Không nhập địa chỉ thật. Với 30 hộp, thử A 12 hộp phí 20.000 đồng và B 18 hộp phí 30.000 đồng. Ca mẫu sáng giới hạn 20 hộp, chuyển B sang chiều để thấy tổng phí 50.000 đồng. Hai điểm chung ca tiêu thụ hai lượt giao trong phép tính. Tổng dự kiến thay phí cũ bằng tổng phí từng điểm, giữ nguyên tiền hàng và ưu đãi của phiên bản đang xem.
 
 Dữ liệu mô phỏng chỉ ở trình duyệt, có thể mất khi đổi tab quản trị. Lịch là ảnh chụp tại lần tải, không giữ chỗ. Chưa hỗ trợ chuyển mô phỏng thành đơn nhiều địa chỉ, chia thanh toán, thu cọc hay hoàn từng phần. Luồng chính vẫn một địa chỉ và một lần thanh toán.
+
+## V1.9.1 · Bảo vệ lịch giao
+
+Trong Giao hàng, chọn Xem thử lịch giao để xem số lượt và hộp còn lại theo ngày, ca và tác động của bản nháp. Đơn chưa xếp ca không chiếm chỗ. Đơn hủy trả chỗ một lần. Đơn giao thất bại vẫn giữ ca kể cả khi đã qua ngày. Không xóa, đổi tên, đổi giờ hoặc hạ hạn mức dưới lượng đã nhận khi còn đơn mở. Đơn hoàn tất vẫn tính trong ngày giao. Có thể tắt nhận lịch mới mà giữ nguyên các ca cũ.
+
+Chủ cửa hàng và quản lý kiểm tra báo giá bị ảnh hưởng trước khi xác nhận. Báo giá không giữ chỗ. Máy chủ kiểm tra lại trong giao dịch khi lưu và khi chủ cửa hàng phục hồi danh mục. Nếu người khác đã lưu trước, ghi lại phần cần giữ rồi chọn Tải lại cấu hình để bỏ bản nháp cũ. Khi phục hồi, tải lại trang và kiểm tra bản sao trước khi thử lại.
+
+## V1.10A · Việc trong ngày
+
+Chủ cửa hàng và quản lý xem Tổng quan. Bán hàng xem Đơn hàng, bếp xem Sản xuất, kho xem Tồn kho, kế toán xem Báo cáo. Mở nhóm rồi chọn một dòng để kiểm tra lại dữ liệu và đi tới màn hình xử lý. Chọn Xem tất cả để bỏ bộ lọc. Giao diện làm mới dữ liệu mỗi 30 giây.
+
+- Theo ngày Việt Nam, chỉ lấy phiên bản báo giá mới nhất chưa chuyển đơn. Một báo giá có thể vừa hết hạn hôm nay vừa chờ duyệt. Bản sơ bộ không chờ duyệt. Hẹn chỉ hiện khi còn đồng ý liên hệ.
+- Bếp xem ca chưa xong đến hôm nay và đơn chưa xếp ca. Kho xem lô còn hàng đã quá hạn hoặc hết hạn hôm nay, ngày mai. Lô thử tách khỏi lô chính thức.
+- COD đã thu chưa khớp dùng ngày giao hiện hành, thiếu ngày giao mới dùng ngày tạo. Không tự ghi nhận tiền, gửi nhắc hay tạo việc mới khi mở danh sách.

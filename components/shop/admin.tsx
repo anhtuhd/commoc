@@ -14,6 +14,8 @@ import { ChartNoAxesCombined, ScanBarcode, Factory, Boxes } from 'lucide-react';
 import { useUnsavedChanges, discardDraft } from './unsaved';
 import { AdminTools } from '../diagnostics/admin-tools';
 import { AdminReviews } from './reviews';
+import { buildDay, homeByRole, type DayItem } from '../../lib/shop/day';
+import { checkSchedule } from './shipping-preview';
 import { ShippingSettings, OrderAlerts } from './operations';
 import { PaymentSettings } from './payment-settings';
 import { ZaloSettings } from './zalo-settings';
@@ -789,10 +791,15 @@ export function Admin() {
     [busy, setBusy] = useState(false);
   const [baseline, setBaseline] = useState('');
   const [seed, setSeed] = useState<{ old?: Sale; gift?: RequestGift; sourceGift?: import('./pos').Gift }>({});
+  const [jump, setJump] = useState<DayItem>();
   const actionLock = useRef(false);
   const dirty = !!brand && JSON.stringify(brand) !== baseline;
   useUnsavedChanges(dirty);
   function setTab(next: Tab) {
+    if (jump) {
+      setJump(undefined);
+      setSearch('');
+    }
     if (next === requested) return;
     setSeed({});
     selectTab(next);
@@ -807,6 +814,8 @@ export function Admin() {
   }
   const handleSession = useCallback(async (s: AdminSession, signal?: AbortSignal) => {
     if (signal?.aborted) return;
+    setJump(undefined);
+    setSearch('');
     setSession(s);
     if (s.role) {
       const d = await api<AdminData>('admin', undefined, signal);
@@ -966,6 +975,22 @@ export function Admin() {
           ).includes(key)),
   );
   const tab = allowed.find(([k]) => k === requested)?.[0] || allowed[0]?.[0];
+  const board = vps && homeByRole[role] === tab && !jump;
+  const tasks = board ? buildDay(data, role) : [];
+  function openTask(item: DayItem) {
+    void action(async () => {
+      const d = await api<AdminData>('admin');
+      setData(d);
+      const current = buildDay(d, role).find(
+        (x) => x.id === item.id && x.group === item.group && x.version === item.version,
+      );
+      if (!current || !allowed.some(([k]) => k === current.tab))
+        throw Error('Việc đã thay đổi. Danh sách vừa được cập nhật.');
+      setTab(current.tab);
+      setJump(current);
+      if (current.tab === 'orders') setSearch(current.id);
+    });
+  }
   const quoted = data.inquiries.filter((i: RequestGift) => i.gifts?.length);
   const converted = quoted.filter((i: RequestGift) => i.gifts?.[0]?.number).length;
   const props = { data, busy, run: (path: string, body: unknown) => void action(() => save(path, body)) };
@@ -1028,6 +1053,48 @@ export function Admin() {
             {error}
           </div>
         )}
+        {board && (
+          <section
+            className="panel stack"
+            aria-label="Việc trong ngày"
+            style={{ overflowWrap: 'anywhere', minWidth: 0 }}
+          >
+            <h2>Việc trong ngày</h2>
+            {!tasks.length && <p>Chưa có việc cần xử lý.</p>}
+            {Array.from(new Set(tasks.map((t) => t.group))).map((group) => {
+              const items = tasks.filter((t) => t.group === group);
+              return (
+                <details key={group}>
+                  <summary>
+                    {group} · {items.length}
+                  </summary>
+                  <div className="stack">
+                    {items.map((item) => (
+                      <button
+                        type="button"
+                        className="text-link"
+                        style={{ whiteSpace: 'normal', textAlign: 'left' }}
+                        key={item.id}
+                        disabled={busy}
+                        onClick={() => openTask(item)}
+                      >
+                        {item.label}
+                      </button>
+                    ))}
+                  </div>
+                </details>
+              );
+            })}
+          </section>
+        )}
+        {jump && (
+          <div className="panel">
+            {jump.group} · {jump.label}{' '}
+            <button className="button outline small" onClick={() => setTab(tab)}>
+              Xem tất cả
+            </button>
+          </div>
+        )}
         {['overview', 'orders'].includes(tab) && <OrderAlerts orders={data.orders} />}
         {tab === 'pos' && (
           <POS
@@ -1040,6 +1107,8 @@ export function Admin() {
         )}
         {tab === 'customers' && (
           <Customers
+            key={jump?.id}
+            initialPhone={jump?.phone}
             {...props}
             checkTask={(phone, task, open) =>
               void action(async () => {
@@ -1061,6 +1130,9 @@ export function Admin() {
         )}
         {tab === 'reports' && (
           <Reports
+            key={jump?.id}
+            initialDate={jump?.date}
+            initialNumber={jump?.id}
             {...props}
             openOrder={(number) => {
               setTab('orders');
@@ -1068,10 +1140,16 @@ export function Admin() {
             }}
           />
         )}
-        {tab === 'mill' && <MillPanel {...props} role={role} />}
+        {tab === 'mill' && <MillPanel key={jump?.id} focusCode={jump?.id} {...props} role={role} />}
         {tab === 'inventory' && <Inventory {...props} />}
         {tab === 'production' && (
-          <Production {...props} refresh={() => void action(async () => setData(await api<AdminData>('admin')))} />
+          <Production
+            key={jump?.id}
+            initialDay={jump?.date}
+            initialSlot={jump?.slot}
+            {...props}
+            refresh={() => void action(async () => setData(await api<AdminData>('admin')))}
+          />
         )}
         {tab === 'payments' && <PaymentSettings />}
         {tab === 'overview' && (
@@ -1360,96 +1438,103 @@ export function Admin() {
                 </p>
               </section>
             )}
-            {data.inquiries.map((i: RequestGift) => (
-              <div key={i.id}>
-                <InquiryEditor key={i.id + i.status} i={i} save={save} />
-                {vps && i.type !== 'after_sales' && (
-                  <section className="panel stack">
-                    {!i.gifts?.[0]?.number && (
-                      <button
-                        className="button small outline"
-                        onClick={() => {
-                          setTab('pos');
-                          setSeed({ gift: i });
-                        }}
-                      >
-                        Lập báo giá quà tặng
-                      </button>
-                    )}
-                    {i.gifts?.[0] && <Simulation key={i.gifts[0].id} i={i} run={props.run} busy={busy} />}
-                    {i.gifts?.map((g, n) => (
-                      <details key={g.id} open={n === 0}>
-                        <summary>
-                          V{g.version} · {money(g.price.total)} · Hạn {g.expires} · {g.number || giftStatus(g, n > 0)}
-                        </summary>
-                        <p>
-                          {g.by} lập · {g.boxes} hộp · {g.pack} · Thiệp {g.card || '—'}
-                        </p>
-                        {g.price.items.map((x, j) => (
-                          <p key={j}>
-                            {x.name} {x.options?.map((y) => y.name).join(', ')} {x.note} · {x.quantity} ×{' '}
-                            {money(x.price)}
+            {data.inquiries
+              .filter((i) => !jump || i.id === jump.id)
+              .map((i: RequestGift) => (
+                <div key={i.id}>
+                  <InquiryEditor key={i.id + i.status} i={i} save={save} />
+                  {vps && i.type !== 'after_sales' && (
+                    <section className="panel stack">
+                      {!i.gifts?.[0]?.number && (
+                        <button
+                          className="button small outline"
+                          onClick={() => {
+                            setTab('pos');
+                            setSeed({ gift: i });
+                          }}
+                        >
+                          Lập báo giá quà tặng
+                        </button>
+                      )}
+                      {i.gifts?.[0] && <Simulation key={i.gifts[0].id} i={i} run={props.run} busy={busy} />}
+                      {i.gifts?.map((g, n) => (
+                        <details key={g.id} open={n === 0}>
+                          <summary>
+                            V{g.version} · {money(g.price.total)} · Hạn {g.expires} · {g.number || giftStatus(g, n > 0)}
+                          </summary>
+                          <p>
+                            {g.by} lập · {g.boxes} hộp · {g.pack} · Thiệp {g.card || '—'}
                           </p>
-                        ))}
-                        <p>
-                          {g.cart.delivery
-                            ? 'Giao ' + g.cart.delivery.date + ' · ' + g.cart.delivery.slot
-                            : 'Chưa chọn ca giao'}{' '}
-                          · {g.cart.customer.name} · {g.cart.customer.phone} · {g.cart.customer.address}
-                        </p>
-                        <p>
-                          Phí {money(g.price.shipping)} · Giảm {money(g.price.discount)} ·{' '}
-                          {g.cart.payment === 'cod' ? 'Thu khi giao' : 'Chuyển khoản'} ·{' '}
-                          {g.approvedBy && 'Duyệt bởi ' + g.approvedBy}
-                        </p>
-                        <div className="retail-actions">
-                          <button className="button outline small" onClick={() => printGift(g, data.brand.name, n > 0)}>
-                            In / Lưu PDF
-                          </button>
-                          {!i.gifts?.[0]?.number && (
+                          {g.price.items.map((x, j) => (
+                            <p key={j}>
+                              {x.name} {x.options?.map((y) => y.name).join(', ')} {x.note} · {x.quantity} ×{' '}
+                              {money(x.price)}
+                            </p>
+                          ))}
+                          <p>
+                            {g.cart.delivery
+                              ? 'Giao ' + g.cart.delivery.date + ' · ' + g.cart.delivery.slot
+                              : 'Chưa chọn ca giao'}{' '}
+                            · {g.cart.customer.name} · {g.cart.customer.phone} · {g.cart.customer.address}
+                          </p>
+                          <p>
+                            Phí {money(g.price.shipping)} · Giảm {money(g.price.discount)} ·{' '}
+                            {g.cart.payment === 'cod' ? 'Thu khi giao' : 'Chuyển khoản'} ·{' '}
+                            {g.approvedBy && 'Duyệt bởi ' + g.approvedBy}
+                          </p>
+                          <div className="retail-actions">
                             <button
-                              className="button small outline"
-                              onClick={() => {
-                                setTab('pos');
-                                setSeed({ gift: i, sourceGift: g });
-                              }}
+                              className="button outline small"
+                              onClick={() => printGift(g, data.brand.name, n > 0)}
                             >
-                              Sao chép V{g.version}
+                              In / Lưu PDF
                             </button>
-                          )}
-                        </div>
-                        {!n &&
-                          !g.preliminary &&
-                          g.expires >= giftDay() &&
-                          !g.number &&
-                          (g.approvedBy ? (
-                            <button
-                              className="button small"
-                              disabled={busy}
-                              onClick={() => {
-                                if (confirm('Khách đã đồng ý báo giá và xác nhận tạo đơn?'))
-                                  props.run('pos-order', { gift: g.id, inquiry: i.id });
-                              }}
-                            >
-                              Chuyển thành đơn
-                            </button>
-                          ) : (
-                            role !== 'staff' && (
+                            {!i.gifts?.[0]?.number && (
+                              <button
+                                className="button small outline"
+                                onClick={() => {
+                                  setTab('pos');
+                                  setSeed({ gift: i, sourceGift: g });
+                                }}
+                              >
+                                Sao chép V{g.version}
+                              </button>
+                            )}
+                          </div>
+                          {!n &&
+                            !g.preliminary &&
+                            g.expires >= giftDay() &&
+                            !g.number &&
+                            (g.approvedBy ? (
                               <button
                                 className="button small"
                                 disabled={busy}
-                                onClick={() => props.run('gift', { inquiry: i.id, previous: g.id, action: 'approve' })}
+                                onClick={() => {
+                                  if (confirm('Khách đã đồng ý báo giá và xác nhận tạo đơn?'))
+                                    props.run('pos-order', { gift: g.id, inquiry: i.id });
+                                }}
                               >
-                                Duyệt báo giá
+                                Chuyển thành đơn
                               </button>
-                            )
-                          ))}
-                      </details>
-                    ))}
-                  </section>
-                )}
-              </div>
-            ))}
+                            ) : (
+                              role !== 'staff' && (
+                                <button
+                                  className="button small"
+                                  disabled={busy}
+                                  onClick={() =>
+                                    props.run('gift', { inquiry: i.id, previous: g.id, action: 'approve' })
+                                  }
+                                >
+                                  Duyệt báo giá
+                                </button>
+                              )
+                            ))}
+                        </details>
+                      ))}
+                    </section>
+                  )}
+                </div>
+              ))}
             {!data.inquiries.length && (
               <div className="panel empty">
                 <MessageSquare />
@@ -1578,7 +1663,9 @@ export function Admin() {
             </div>
           </>
         )}
-        {tab === 'shipping' && <ShippingSettings vps={vps} shipping={data.shipping} save={save} />}
+        {tab === 'shipping' && (
+          <ShippingSettings revision={data.scheduleRevision} vps={vps} shipping={data.shipping} save={save} />
+        )}
         {tab === 'diagnostics' && <AdminTools />}
         {tab === 'team' && (
           <>
@@ -1668,6 +1755,12 @@ export function Admin() {
                         if (file.size > 1000000) throw Error('Bản sao lưu tối đa 1MB.');
                         const backup = JSON.parse(await file.text());
                         if (!window.confirm('Thay thế cấu hình, nội dung và tồn kho bằng bản sao lưu này?')) return;
+                        if (vps) {
+                          const ack = await checkSchedule(backup.state.shipping);
+                          if (ack === null) return;
+                          backup.scheduleAck = ack;
+                          backup.scheduleRevision = data.scheduleRevision;
+                        }
                         await save('restore', backup);
                       });
                   }}

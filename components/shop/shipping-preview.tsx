@@ -3,6 +3,17 @@ import { useState } from 'react';
 import type { ShopState } from '../../lib/shop/types';
 import { api, errorMessage } from './context';
 
+type Impact = { warnings: string[]; conflicts: string[]; ack: string };
+export async function checkSchedule(form: ShopState['shipping']) {
+  const result = await api<Impact>('shipping-impact', form);
+  if (result.conflicts.length) throw Error(result.conflicts.join(' · '));
+  if (
+    result.warnings.length &&
+    !window.confirm(result.warnings.length + ' báo giá cần xem lại\n' + result.warnings.join('\n') + '\nVẫn lưu?')
+  )
+    return null;
+  return result.ack;
+}
 type Row = {
   date: string;
   slot: string;
@@ -14,6 +25,7 @@ type Row = {
   remaining: number;
 };
 export function ShippingPreview({ form }: { form: ShopState['shipping'] }) {
+  const [impact, setImpact] = useState<Impact>();
   const [rows, setRows] = useState<Row[]>([]),
     [busy, setBusy] = useState(false),
     [error, setError] = useState('');
@@ -21,7 +33,9 @@ export function ShippingPreview({ form }: { form: ShopState['shipping'] }) {
     setBusy(true);
     setError('');
     setRows([]);
+    setImpact(undefined);
     try {
+      setImpact(await api<Impact>('shipping-impact', form));
       setRows(await api<Row[]>('shipping-preview', { ...form, scheduleEnabled: true }));
     } catch (e) {
       setError(errorMessage(e));
@@ -31,6 +45,14 @@ export function ShippingPreview({ form }: { form: ShopState['shipping'] }) {
   }
   return (
     <section className="stack">
+      {impact && (
+        <div role="status">
+          {impact.conflicts.length} ca xung đột · {impact.warnings.length} báo giá cần xem lại
+          {[...impact.conflicts, ...impact.warnings].map((x, i) => (
+            <p key={i}>{x}</p>
+          ))}
+        </div>
+      )}
       <h3>Xem thử 7 ngày · Giờ Việt Nam</h3>
       <p>
         {!form.scheduleEnabled && 'Lịch đang tắt trong bản nháp. '}
